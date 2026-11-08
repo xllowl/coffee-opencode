@@ -6,7 +6,7 @@
  *  - CDN 资源（jsdelivr）：缓存优先（内容稳定，减少请求）
  * 版本号CACHE 每次发布更新，activate 时清理旧缓存
  * ============================================================ */
-const CACHE = 'coffee-journal-v2';
+const CACHE = 'coffee-journal-v4';
 
 // 预缓存清单（CDN 部分；同源文件走网络优先 + 运行时缓存）
 const ASSETS = [

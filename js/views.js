@@ -71,6 +71,11 @@ const Views = (() => {
     return '1:' + (water / dose).toFixed(1);
   }
 
+  /** 快速记录可不关联豆子；名称优先级在卡片与详情中保持一致。 */
+  function entryDisplayName(e, bean) {
+    return (e.drinkName || '').trim() || bean?.name || (e.beanId ? '（豆子已删除）' : '未命名饮品');
+  }
+
   /* ================= Toast / 弹窗 ================= */
   let toastTimer = null;
   function toast(msg, ms = 2400) {
@@ -330,7 +335,7 @@ const Views = (() => {
       <section class="page">
         ${heatmapHtml(entries)}
         <div class="hero-row">
-          <a class="btn-hero" href="#/entry/new" style="text-decoration:none;text-align:center;"><i class="fa-solid fa-mug-hot" data-emo="☕"></i> 今日冲一杯</a>
+          <a class="btn-hero" href="#/entry/new/quick" style="text-decoration:none;text-align:center;"><i class="fa-solid fa-mug-hot" data-emo="☕"></i> 快速记一杯</a>
           <a class="btn-hero btn-hero-visit" href="#/visit/new" style="text-decoration:none;text-align:center;"><i class="fa-solid fa-store" data-emo="🏪"></i> 探店打卡</a>
         </div>
         ${items.length ? items.map((it) => it.kind === 'brew' ? entryCard(it.data, beanMap, prepMap) : visitCard(it.data)).join('') : emptyHtml('还没有记录，冲第一杯吧', 'fa-mug-hot', '☕')}
@@ -428,11 +433,12 @@ const Views = (() => {
     } else {
       const entry = await Store.entries.get(id);
       if (!entry) { closeSwipe(wrap); return; }
-      if (!(await confirmDlg('确定删除这条冲煮记录吗？豆量会自动回补。', { danger: true, okText: '删除' }))) { closeSwipe(wrap); return; }
-      // 核心业务规则 2：删除回补 dose；原为 finished 且回补后 >0 自动恢复 active
-      await Store.adjustBeanWeight(entry.beanId, +num(entry.brew?.dose));
+      if (!(await confirmDlg('确定删除这条饮品记录吗？已记录的粉量会自动回补到豆库。', { danger: true, okText: '删除' }))) { closeSwipe(wrap); return; }
+      // 核心业务规则 2：删除回补 dose；无粉量的快速记录无需调整库存
+      const shouldRefund = Boolean(entry.beanId && num(entry.brew?.dose) > 0);
+      if (shouldRefund) await Store.adjustBeanWeight(entry.beanId, +num(entry.brew.dose));
       await Store.entries.remove(id);
-      toast('已删除，豆量已回补');
+      toast(shouldRefund ? '已删除，豆量已回补' : '已删除');
     }
     timeline(); // 重新渲染时间线
   }
@@ -475,32 +481,37 @@ const Views = (() => {
     const t = e.tasting || {};
     const items = paramItems(e, p?.type);
     const dims = [['酸质', 'acidity'], ['甜感', 'sweetness'], ['苦度', 'bitterness'], ['醇厚', 'body'], ['香气', 'aroma']];
+    const hasParams = Boolean(p || m || items.length);
+    const hasTasting = t.score != null || t.notes || t.flavors?.length || dims.some(([, key]) => t[key] != null);
     const stepsHtml = e.brew?.steps?.length ? `
       <div class="td-sec">分段注水</div>
       <div class="td-steps">${e.brew.steps.map((s) => `
         <div class="td-step"><span>${esc(s.time || '')}</span><span>${s.water ?? ''} g</span><span>${esc(s.note || '')}</span></div>`).join('')}
       </div>` : '';
     detailModal(`
-      <div class="td-title">${esc(b ? b.name : '（豆子已删除）')}</div>
-      ${b ? `<div class="bm-sub">${esc([b.roaster, [b.origin, b.region].filter(Boolean).join('·'), b.variety].filter(Boolean).join(' · '))}</div>` : ''}
+      <div class="td-title">${esc(entryDisplayName(e, b))}</div>
+      ${b ? `<div class="bm-sub">${esc([e.drinkName ? b.name : '', b.roaster, [b.origin, b.region].filter(Boolean).join('·'), b.variety].filter(Boolean).join(' · '))}</div>` : ''}
       <div class="bm-pills" style="margin-top:6px;">
+        ${e.entryMode === 'quick' ? '<span class="pill pill-quick">快速记录</span>' : ''}
         ${b?.process ? `<span class="pill pill-process">${esc(b.process)}</span>` : ''}
         ${b?.roastLevel ? `<span class="pill pill-roast">${esc(b.roastLevel)}</span>` : ''}
         ${e.temperature ? `<span class="pill pill-visit">${esc(e.temperature)}</span>` : ''}
       </div>
       <div class="td-sec">冲煮参数</div>
-      <div class="td-grid">
-        <div class="td-kv"><span class="td-k">器具</span><span>${esc(p ? p.name : '—')}</span></div>
+      ${hasParams ? `<div class="td-grid">
+        ${p ? `<div class="td-kv"><span class="td-k">器具</span><span>${esc(p.name)}</span></div>` : ''}
         ${m ? `<div class="td-kv"><span class="td-k">磨豆机</span><span>${esc(m.name)}</span></div>` : ''}
         ${items.map((it) => `<div class="td-kv"><span class="td-k"><i class="fa-solid ${it.ico}" data-emo="${it.emo}"></i></span><span>${esc(it.val)}</span></div>`).join('')}
-      </div>
+      </div>` : '<p class="detail-empty">暂未填写冲煮参数，可点击编辑继续补充。</p>'}
       ${stepsHtml}
-      <div class="td-sec">品鉴 · ${t.score ?? '—'} 分</div>
-      ${dims.map(([k, key]) => `
-        <div class="td-dim"><span class="td-label">${k}</span><span class="td-bar"><span style="width:${(num(t[key]) / 5) * 100}%"></span></span><span class="td-num">${t[key] ?? '—'}</span></div>`).join('')}
-      ${t.flavors?.length ? `<div class="ec-flavors" style="margin-top:8px;">${t.flavors.map((x) => `<span class="flavor-chip"${flavorStyle(x)}>${esc(x)}</span>`).join('')}</div>` : ''}
-      ${t.notes ? `<div class="brew-note"><i class="fa-solid fa-note-sticky" data-emo="📝"></i>${esc(t.notes)}</div>` : ''}
-      <div class="brew-date">${esc(prettyDate(e.date))} · ${esc(moodEmoji(e.mood))}</div>
+      <div class="td-sec">品鉴${t.score != null ? ` · ${t.score} 分` : ''}</div>
+      ${hasTasting ? `
+        ${dims.map(([k, key]) => t[key] != null ? `
+          <div class="td-dim"><span class="td-label">${k}</span><span class="td-bar"><span style="width:${(num(t[key]) / 5) * 100}%"></span></span><span class="td-num">${t[key]}</span></div>` : '').join('')}
+        ${t.flavors?.length ? `<div class="ec-flavors" style="margin-top:8px;">${t.flavors.map((x) => `<span class="flavor-chip"${flavorStyle(x)}>${esc(x)}</span>`).join('')}</div>` : ''}
+        ${t.notes ? `<div class="brew-note"><i class="fa-solid fa-note-sticky" data-emo="📝"></i>${esc(t.notes)}</div>` : ''}
+      ` : '<p class="detail-empty">暂未评分或填写品鉴笔记。</p>'}
+      <div class="brew-date">${esc(prettyDate(e.date))}${e.mood ? ` · ${esc(moodEmoji(e.mood))}` : ''}</div>
     `, { onEdit: () => { location.hash = '#/entry/edit/' + e.id; } });
   }
 
@@ -804,11 +815,12 @@ const Views = (() => {
           <div class="brew-main">
             <div class="bm-head">
               <div class="bm-title">
-                <div class="bv bv-name">${esc(b ? b.name : '（豆子已删除）')}</div>
+                <div class="bv bv-name">${esc(entryDisplayName(e, b))}</div>
                 ${(() => {
-                  // 摘要行：烘焙商+国旗 · 产地·产区 · 豆种（紧凑排版，自动隐藏空项）
+                  // 自定义饮品名与豆子名同时保留；其余摘要自动隐藏空项。
                   if (!b) return '';
                   const parts = [];
+                  if (e.drinkName) parts.push(b.name);
                   if (b.roaster) parts.push(b.roaster + (WorldMap.flagOf(b.origin) ? ' ' + WorldMap.flagOf(b.origin) : ''));
                   const place = [b.origin, b.region].filter(Boolean).join('·');
                   if (place) parts.push(place);
@@ -819,11 +831,11 @@ const Views = (() => {
               ${b?.cardPhoto ? `<img class="brew-photo" src="${b.cardPhoto}" alt="">` : ''}
             </div>
             ${b?.process || b?.roastLevel ? `<div class="bm-pills">${b.process ? `<span class="pill pill-process">${esc(b.process)}</span>` : ''}${b.roastLevel ? `<span class="pill pill-roast">${esc(b.roastLevel)}</span>` : ''}</div>` : ''}
-            <div class="bl">${esc(p ? p.name : '参数')}</div>
-            <div class="brew-params">${paramsHtml}</div>
+            <div class="bl">${esc(p ? p.name : (e.entryMode === 'quick' ? '快速记录' : '冲煮方式未记录'))}</div>
+            <div class="brew-params">${paramsHtml || '<span class="params-empty">暂未填写冲煮参数</span>'}</div>
             ${notes ? `<div class="brew-note"><i class="fa-solid fa-note-sticky" data-emo="📝"></i>${esc(notes)}</div>` : ''}
             ${e.tasting?.flavors?.length ? `<div class="ec-flavors">${e.tasting.flavors.map((x) => `<span class="flavor-chip"${flavorStyle(x)}>${esc(x)}</span>`).join('')}</div>` : ''}
-            <div class="brew-date">${esc(prettyDate(e.date))} · ${esc(moodEmoji(e.mood))}</div>
+            <div class="brew-date">${esc(prettyDate(e.date))}${e.mood ? ` · ${esc(moodEmoji(e.mood))}` : ''}</div>
           </div>
         </div>
       </article>
@@ -1282,44 +1294,187 @@ const Views = (() => {
     });
   }
 
-  /* ================= 4. 新建/编辑冲煮记录（三步向导） ================= */
-  let wiz = null;          // 草稿（最终成为 entry 对象）
+  /* ================= 4. 新建/编辑饮品记录（快速 / 详细） ================= */
+  let wiz = null;          // 两种模式共用的草稿（最终成为 entry 对象）
   let wizStep = 1;
   let wizOriginal = null;  // 编辑模式下的原始记录
   let wizCtx = null;       // {beans, preps, mills, entries}
+  let entryMode = 'quick';
+  let entrySaving = false;
 
-  async function entryForm(editId) {
+  const emptyBrew = () => ({ dose: null, water: null, temp: null, millSetting: '', steps: [], totalTime: '', yield: null, pressure: null, extractionTime: null });
+  const emptyTasting = () => ({ acidity: null, sweetness: null, bitterness: null, body: null, aroma: null, score: null, notes: '', flavors: [] });
+
+  function newEntryDraft(mode) {
+    const detailed = mode === 'detail';
+    return {
+      date: todayStr(), drinkName: '', beanId: null, preparationId: null, millId: null,
+      temperature: null, // 热 | 冰 | null
+      brew: detailed ? { ...emptyBrew(), dose: 15, water: 225, temp: 92 } : emptyBrew(),
+      tasting: detailed
+        ? { acidity: 3, sweetness: 3, bitterness: 3, body: 3, aroma: 3, score: 7, notes: '', flavors: [] }
+        : emptyTasting(),
+      mood: detailed ? '😀' : null,
+      entryMode: mode,
+    };
+  }
+
+  /** 仅在内存中补齐旧记录缺失的嵌套字段，不回写、不迁移已有数据。 */
+  function normalizeEntryDraft(entry) {
+    const draft = JSON.parse(JSON.stringify(entry));
+    draft.drinkName = draft.drinkName || '';
+    draft.brew = { ...emptyBrew(), ...(draft.brew || {}) };
+    draft.tasting = { ...emptyTasting(), ...(draft.tasting || {}) };
+    if (!Array.isArray(draft.brew.steps)) draft.brew.steps = [];
+    if (!Array.isArray(draft.tasting.flavors)) draft.tasting.flavors = [];
+    return draft;
+  }
+
+  async function entryForm(editId, requestedMode) {
+    entrySaving = false;
     const [beans, preps, mills, entries] = await Promise.all([
       Store.beans.getAll(), Store.preparations.getAll(), Store.mills.getAll(), Store.entries.getAll(),
     ]);
     wizCtx = { beans, preps, mills, entries };
-
     wizOriginal = editId ? await Store.entries.get(editId) : null;
+
     if (wizOriginal) {
-      wiz = JSON.parse(JSON.stringify(wizOriginal)); // 深拷贝，避免改到库里
+      wiz = normalizeEntryDraft(wizOriginal); // 深拷贝，避免改到库里
+      entryMode = wizOriginal.entryMode === 'quick' ? 'quick' : 'detail'; // 旧记录默认详细模式
     } else {
-      wiz = {
-        date: todayStr(),
-        beanId: null,
-        preparationId: null,
-        millId: null,
-        temperature: null, // 热 | 冰 | null
-        brew: { dose: 15, water: 225, temp: 92, millSetting: '', steps: [], totalTime: '', yield: null, pressure: null, extractionTime: null },
-        tasting: { acidity: 3, sweetness: 3, bitterness: 3, body: 3, aroma: 3, score: 7, notes: '', flavors: [] },
-        mood: '😀',
-      };
+      let preferred = 'quick';
+      try { preferred = localStorage.getItem('coffee_entry_mode') || 'quick'; } catch { /* 隐私模式下仍可使用 */ }
+      entryMode = requestedMode === 'detail' || requestedMode === 'quick' ? requestedMode : preferred;
+      wiz = newEntryDraft(entryMode);
     }
     wizStep = 1;
-    renderWiz();
+    if (entryMode === 'quick') renderQuickEntry();
+    else renderWiz();
   }
 
   const curPrep = () => wizCtx.preps.find((p) => p.id === wiz.preparationId) || null;
 
+  function entryModeSwitcher() {
+    return `
+      <div class="entry-mode" role="group" aria-label="记录模式">
+        <button type="button" class="${entryMode === 'quick' ? 'active' : ''}" data-entry-mode="quick" aria-pressed="${entryMode === 'quick'}">
+          <span>快速记录</span><small>先记下，再补充</small>
+        </button>
+        <button type="button" class="${entryMode === 'detail' ? 'active' : ''}" data-entry-mode="detail" aria-pressed="${entryMode === 'detail'}">
+          <span>详细记录</span><small>完整冲煮与品鉴</small>
+        </button>
+      </div>`;
+  }
+
+  function bindEntryModeSwitch() {
+    $$('[data-entry-mode]').forEach((btn) => btn.addEventListener('click', () => {
+      const mode = btn.dataset.entryMode;
+      if (mode === entryMode) return;
+      entryMode = mode;
+      wiz.entryMode = mode;
+      try { localStorage.setItem('coffee_entry_mode', mode); } catch { /* 不影响当前切换 */ }
+      if (mode === 'detail') {
+        // 仅切换界面；未填字段保持 null，避免快速记录被隐式补入默认值。
+        wizStep = 1;
+        renderWiz();
+      } else {
+        renderQuickEntry();
+      }
+    }));
+  }
+
+  /** 一页式快速记录：名称或关联豆子至少填写一项，其余均可稍后补充。 */
+  function renderQuickEntry() {
+    stopPourTimer(); stopCountdown();
+    const beans = wizCtx.beans
+      .filter((b) => b.status === 'active' || b.id === wiz.beanId)
+      .sort((a, b) => b.createdAt - a.createdAt);
+    const preps = wizCtx.preps.filter((p) => !p.isArchived || p.id === wiz.preparationId);
+    const recentNames = [...new Set(wizCtx.entries.map((e) => e.drinkName).filter(Boolean))].slice(-8).reverse();
+    const hasDetails = wiz.preparationId || wiz.millId || wiz.brew.steps.length || wiz.brew.water != null || wiz.brew.totalTime;
+    view().innerHTML = `
+      <section class="page entry-page">
+        <h2 class="page-title">${wizOriginal ? '补充这杯记录' : '今天喝了什么？'}</h2>
+        ${entryModeSwitcher()}
+        <p class="entry-intro">名称或豆子任选一项即可保存，其他信息都可以之后补充。</p>
+        <form id="quick-form" class="form" novalidate>
+          <div class="card quick-card">
+            <label class="f-label">饮品名称
+              <input id="quick-name" name="drinkName" list="quick-drinks" value="${esc(wiz.drinkName)}" placeholder="如：燕麦拿铁、今日手冲" autocomplete="off">
+            </label>
+            <datalist id="quick-drinks">${recentNames.map((name) => `<option value="${esc(name)}"></option>`).join('')}</datalist>
+            <label class="f-label">关联豆子 <span class="optional">可选</span>
+              <select id="quick-bean" name="beanId">
+                <option value="">不关联豆子</option>
+                ${beans.map((b) => `<option value="${esc(b.id)}" ${wiz.beanId === b.id ? 'selected' : ''}>${esc(b.name)}${b.remainingWeight != null ? ` · 剩 ${Math.round(num(b.remainingWeight))}g` : ''}</option>`).join('')}
+              </select>
+            </label>
+            <label class="f-label">日期
+              <input type="date" id="quick-date" value="${esc(wiz.date)}" max="2999-12-31">
+            </label>
+            <div class="f-label">温度 <span class="optional">可选</span></div>
+            <div class="drink-pills" id="quick-temp">
+              ${TEMPERATURES.map((t) => `<button type="button" class="drink-pill ${wiz.temperature === t ? 'sel' : ''}" data-t="${t}" aria-pressed="${wiz.temperature === t}">${t}</button>`).join('')}
+            </div>
+            <label class="f-label">评分 <span class="optional">0–10 分，可选</span>
+              <input type="number" inputmode="decimal" min="0" max="10" step="0.5" id="quick-score" value="${wiz.tasting.score ?? ''}" placeholder="暂未评分">
+            </label>
+            <label class="f-label">备注 <span class="optional">可选</span>
+              <textarea id="quick-notes" rows="2" placeholder="一句话记下这杯饮品">${esc(wiz.tasting.notes || '')}</textarea>
+            </label>
+            <details class="quick-extra" ${hasDetails ? 'open' : ''}>
+              <summary>记录冲煮方式或粉量 <span>可选</span></summary>
+              <div class="f-row">
+                <label class="f-label">冲煮方式
+                  <select id="quick-prep">
+                    <option value="">不记录</option>
+                    ${preps.map((p) => `<option value="${esc(p.id)}" ${wiz.preparationId === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
+                  </select>
+                </label>
+                <label class="f-label">粉量 g
+                  <input type="number" inputmode="decimal" min="0" step="0.1" id="quick-dose" value="${wiz.brew.dose ?? ''}" placeholder="不扣减豆量">
+                </label>
+              </div>
+              <p class="field-hint">选择豆子并填写粉量后，保存时会同步扣减豆库余量。</p>
+            </details>
+            ${hasDetails ? '<p class="detail-kept">已填写的详细参数会保留；切到详细记录可继续查看和编辑。</p>' : ''}
+          </div>
+          <div class="entry-submit-bar">
+            <button type="submit" class="btn btn-primary btn-block quick-submit" id="quick-save">${wizOriginal ? '保存修改' : '保存今天这杯'}</button>
+          </div>
+          ${wizOriginal ? '<button type="button" class="btn btn-danger btn-block" id="wiz-del">删除这条记录</button>' : ''}
+        </form>
+      </section>`;
+
+    bindEntryModeSwitch();
+    $('#quick-name').addEventListener('input', (e) => { wiz.drinkName = e.target.value; });
+    $('#quick-bean').addEventListener('change', (e) => { wiz.beanId = e.target.value || null; });
+    $('#quick-date').addEventListener('change', (e) => { wiz.date = e.target.value || todayStr(); });
+    $('#quick-score').addEventListener('input', (e) => { wiz.tasting.score = e.target.value === '' ? null : num(e.target.value); });
+    $('#quick-notes').addEventListener('input', (e) => { wiz.tasting.notes = e.target.value; });
+    $('#quick-prep').addEventListener('change', (e) => { wiz.preparationId = e.target.value || null; });
+    $('#quick-dose').addEventListener('input', (e) => { wiz.brew.dose = e.target.value === '' ? null : num(e.target.value); });
+    $('#quick-temp').addEventListener('click', (e) => {
+      const pill = e.target.closest('.drink-pill');
+      if (!pill) return;
+      wiz.temperature = wiz.temperature === pill.dataset.t ? null : pill.dataset.t;
+      $$('#quick-temp .drink-pill').forEach((x) => {
+        const selected = x.dataset.t === wiz.temperature;
+        x.classList.toggle('sel', selected);
+        x.setAttribute('aria-pressed', selected);
+      });
+    });
+    $('#quick-form').addEventListener('submit', (e) => { e.preventDefault(); saveEntry(); });
+    $('#wiz-del')?.addEventListener('click', deleteEntry);
+    Icons.fix(view());
+  }
+
   function renderWiz() {
     stopPourTimer(); stopCountdown();
     view().innerHTML = `
-      <section class="page">
-        <h2 class="page-title">${wizOriginal ? '编辑冲煮记录' : '新建冲煮记录'}</h2>
+      <section class="page entry-page">
+        <h2 class="page-title">${wizOriginal ? '编辑详细记录' : '详细记录一杯'}</h2>
+        ${entryModeSwitcher()}
         <div class="wiz-steps">
           <span class="${wizStep === 1 ? 'on' : ''}">1 选豆子</span>
           <span class="${wizStep === 2 ? 'on' : ''}">2 器具参数</span>
@@ -1336,10 +1491,11 @@ const Views = (() => {
           ? '<button class="btn btn-danger btn-block" id="wiz-del" style="margin-top:10px;">删除这条记录</button>' : ''}
       </section>`;
 
+    bindEntryModeSwitch();
     // 先绑定底部按钮，再渲染步骤内容：即使步骤内容渲染出错，保存/导航按钮依然可用
     $('#wiz-back')?.addEventListener('click', () => { wizStep--; renderWiz(); });
     $('#wiz-next')?.addEventListener('click', () => {
-      if (wizStep === 1 && !wiz.beanId) { toast('先选一支豆子'); return; }
+      if (wizStep === 1 && !wiz.beanId) { toast('详细记录需要先选一支豆子'); return; }
       if (wizStep === 2) {
         if (!wiz.preparationId) { toast('先选一个冲煮器具'); return; }
         if (!(num(wiz.brew.dose) > 0)) { toast('请填写粉量'); return; }
@@ -1355,7 +1511,7 @@ const Views = (() => {
       else renderStep3();
     } catch (err) {
       console.error('向导渲染失败', err);
-      $('#wiz-body').innerHTML = `<div class="recog-error"><i class="fa-solid fa-triangle-exclamation" data-emo="⚠️"></i> 页面渲染出错：${esc(err.message)}<br>仍可尝试点击底部按钮。</div>`;
+      $('#wiz-body').innerHTML = `<div class="recog-error">页面渲染出错：${esc(err.message)}<br>仍可尝试点击底部按钮。</div>`;
     }
     Icons.fix(view()); // 向导内重渲染同样走降级兜底
   }
@@ -1368,6 +1524,9 @@ const Views = (() => {
       .sort((a, b) => b.createdAt - a.createdAt);
 
     $('#wiz-body').innerHTML = `
+      <label class="f-label" style="margin-bottom:12px;">饮品名称 <span class="optional">可选，默认使用豆子名称</span>
+        <input id="wiz-drink-name" class="input" value="${esc(wiz.drinkName || '')}" placeholder="如：今日手冲" autocomplete="off">
+      </label>
       <label class="f-label" style="margin-bottom:12px;">日期
         <input type="date" id="wiz-date" class="input" value="${esc(wiz.date)}">
       </label>
@@ -1382,6 +1541,7 @@ const Views = (() => {
       }).join('')}</div>` : emptyHtml('没有在喝的豆子，先去豆库添加吧')}
       <div id="copy-last-wrap"></div>`;
 
+    $('#wiz-drink-name').addEventListener('input', (e) => { wiz.drinkName = e.target.value; });
     $('#wiz-date').addEventListener('change', (e) => { wiz.date = e.target.value || todayStr(); });
 
     $$('#wiz-body .pick-item').forEach((el) => {
@@ -1715,8 +1875,8 @@ const Views = (() => {
     if (!Array.isArray(t.flavors)) t.flavors = [];
     const slider = (key, label, min, max, step) => `
       <div class="slider-row">
-        <div class="sl-head"><span>${label}</span><span class="sl-val" id="sv-${key}">${t[key]}</span></div>
-        <input type="range" min="${min}" max="${max}" step="${step}" value="${t[key]}" data-taste="${key}">
+        <div class="sl-head"><span>${label}</span><span class="sl-val" id="sv-${key}">${t[key] ?? '未评'}</span></div>
+        <input type="range" min="${min}" max="${max}" step="${step}" value="${t[key] ?? (key === 'score' ? 7 : 3)}" data-taste="${key}" aria-label="${label}">
       </div>`;
 
     $('#wiz-body').innerHTML = `
@@ -1756,7 +1916,7 @@ const Views = (() => {
       data: {
         labels: ['酸质', '甜感', '苦度', '醇厚度', '香气'],
         datasets: [{
-          data: dims.map((k) => t[k]),
+          data: dims.map((k) => t[k] ?? 0),
           fill: true,
           backgroundColor: 'rgba(192,133,82,.25)',
           borderColor: '#c08552',
@@ -1821,40 +1981,75 @@ const Views = (() => {
     $('#btn-fw-step3').addEventListener('click', () => openFlavorWheel(t.flavors, redrawFlavors));
   }
 
-  /* ---- 保存 / 删除记录（核心业务规则 1/2/3） ---- */
+  /* ---- 保存 / 删除记录（两种模式共用同一 entry 结构） ---- */
   async function saveEntry() {
+    if (entrySaving) return;
+    const drinkName = (wiz.drinkName || '').trim();
+    if (entryMode === 'quick' && !drinkName && !wiz.beanId) {
+      toast('填写饮品名称，或选择一支豆子即可保存');
+      $('#quick-name')?.focus();
+      return;
+    }
+    if (entryMode === 'detail' && (!wiz.beanId || !wiz.preparationId || !(num(wiz.brew.dose) > 0))) {
+      toast('详细记录需要豆子、冲煮器具和有效粉量');
+      return;
+    }
+    if (wiz.tasting.score != null && (num(wiz.tasting.score) < 0 || num(wiz.tasting.score) > 10)) {
+      toast('评分需在 0–10 分之间');
+      return;
+    }
+    if (wiz.brew.dose != null && num(wiz.brew.dose) < 0) {
+      toast('粉量不能小于 0');
+      return;
+    }
+
+    entrySaving = true;
+    const saveBtn = $('#quick-save') || $('#wiz-save');
+    if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = '保存中…'; }
     try {
       const e = JSON.parse(JSON.stringify(wiz));
+      e.drinkName = drinkName;
+      e.date = e.date || todayStr();
+      e.entryMode = entryMode;
+      e.updatedAt = Date.now();
       // espresso：water 字段同步为液重，保证粉水比语义统一
-      if (curPrep()?.type === 'espresso') e.brew.water = num(e.brew.yield);
+      if (curPrep()?.type === 'espresso') e.brew.water = e.brew.yield == null ? null : num(e.brew.yield);
       if (wizOriginal) {
         // 规则 3：编辑 —— 先按旧 dose 回补，再按新 dose 扣减
-        await Store.adjustBeanWeight(wizOriginal.beanId, +num(wizOriginal.brew.dose));
+        if (wizOriginal.beanId && num(wizOriginal.brew?.dose) > 0) {
+          await Store.adjustBeanWeight(wizOriginal.beanId, +num(wizOriginal.brew.dose));
+        }
         e.id = wizOriginal.id;
         e.createdAt = wizOriginal.createdAt;
       } else {
         e.id = 'e_' + Date.now();
         e.createdAt = Date.now();
       }
-      // 规则 1：保存 —— 扣减豆量；remainingWeight<=0 自动转 finished（在 adjustBeanWeight 内完成）
-      await Store.adjustBeanWeight(e.beanId, -num(e.brew.dose));
+      // 只有关联豆子且填写了有效粉量才扣减库存；无豆/无粉量的快速记录不受影响。
+      if (e.beanId && num(e.brew.dose) > 0) {
+        await Store.adjustBeanWeight(e.beanId, -num(e.brew.dose));
+      }
       await Store.entries.put(e);
-      toast('已记录一杯');
+      toast(entryMode === 'quick' ? '已记下今天这杯，可随时补充' : '已保存详细记录');
       location.hash = '#/';
     } catch (err) {
-      // 失败时给出具体原因（如 IndexedDB 不可用/存储超限），不再静默
       console.error('保存失败', err);
       toast('保存失败：' + (err.message || err), 4000);
+      entrySaving = false;
+      if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = entryMode === 'quick' ? (wizOriginal ? '保存修改' : '保存今天这杯') : '保存记录'; }
     }
   }
 
   async function deleteEntry() {
-    if (!(await confirmDlg('确定删除这条冲煮记录吗？豆量会自动回补。', { danger: true, okText: '删除' }))) return;
+    if (!(await confirmDlg('确定删除这条饮品记录吗？已记录的粉量会自动回补到豆库。', { danger: true, okText: '删除' }))) return;
     try {
-      // 规则 2：删除 —— 回补 dose；原为 finished 且回补后 >0 自动恢复 active
-      await Store.adjustBeanWeight(wizOriginal.beanId, +num(wizOriginal.brew.dose));
+      // 规则 2：删除 —— 回补 dose；无粉量的快速记录无需调整库存
+      const shouldRefund = Boolean(wizOriginal.beanId && num(wizOriginal.brew?.dose) > 0);
+      if (shouldRefund) {
+        await Store.adjustBeanWeight(wizOriginal.beanId, +num(wizOriginal.brew.dose));
+      }
       await Store.entries.remove(wizOriginal.id);
-      toast('已删除，豆量已回补');
+      toast(shouldRefund ? '已删除，豆量已回补' : '已删除');
       location.hash = '#/';
     } catch (err) {
       console.error('删除失败', err);
@@ -2415,15 +2610,8 @@ const Views = (() => {
   }
 
   async function mapView() {
-    const [beans, entries] = await Promise.all([Store.beans.getAll(), Store.entries.getAll()]);
-
-    // 每支豆子的杯数与平均评分
-    const stat = {};
-    entries.forEach((e) => {
-      const s = (stat[e.beanId] = stat[e.beanId] || { cups: 0, sum: 0, n: 0 });
-      s.cups++;
-      if (e.tasting?.score != null) { s.sum += num(e.tasting.score); s.n++; }
-    });
+    // 产地地图只读取豆库：产国、豆子数量与在喝状态均来自豆子档案，不依赖冲煮记录。
+    const beans = await Store.beans.getAll();
 
     // 按产国聚合（bean.origin → 国家质心，匹配不到归入 unmatched）
     const agg = {};
@@ -2431,21 +2619,21 @@ const Views = (() => {
     beans.forEach((b) => {
       const c = WorldMap.match(b.origin);
       if (!c) { if (b.origin) unmatched.push(b); return; }
-      const g = (agg[c.key] = agg[c.key] || { country: c, cups: 0, beans: [] });
-      const st = stat[b.id] || { cups: 0 };
-      g.cups += st.cups;
-      g.beans.push({ bean: b, cups: st.cups, avg: st.n ? st.sum / st.n : null });
+      const g = (agg[c.key] = agg[c.key] || { country: c, beanCount: 0, activeCount: 0, beans: [] });
+      g.beanCount++;
+      if (b.status === 'active') g.activeCount++;
+      g.beans.push(b);
     });
-    const groups = Object.values(agg).sort((a, b) => b.cups - a.cups);
+    const groups = Object.values(agg).sort((a, b) => b.beanCount - a.beanCount || a.country.zh.localeCompare(b.country.zh, 'zh-CN'));
     mapState = { groups, bubbles: [], sel: groups[0]?.country.key || null, region: 'all' };
 
     view().innerHTML = `
       <section class="page">
         <h2 class="page-title">世界产地地图</h2>
         <div class="stat-cards">
-          <div class="card stat-card"><div class="sc-num">${groups.length}</div><div class="sc-label">喝过产国</div></div>
-          <div class="card stat-card"><div class="sc-num">${beans.filter((b) => b.origin).length}</div><div class="sc-label">有产地豆子</div></div>
-          <div class="card stat-card"><div class="sc-num">${entries.length}</div><div class="sc-label">总杯数</div></div>
+          <div class="card stat-card"><div class="sc-num">${groups.length}</div><div class="sc-label">豆库产国</div></div>
+          <div class="card stat-card"><div class="sc-num">${beans.filter((b) => b.origin).length}</div><div class="sc-label">产地豆子</div></div>
+          <div class="card stat-card"><div class="sc-num">${beans.filter((b) => b.status === 'active').length}</div><div class="sc-label">在喝豆子</div></div>
         </div>
         ${groups.length ? `
         <div class="region-tabs" id="region-tabs">
@@ -2455,10 +2643,10 @@ const Views = (() => {
         </div>
         <div class="card map-card">
           <canvas id="world-map"></canvas>
-          <div class="map-legend"><span class="dot-demo"></span>陆地　<span class="bubble-demo"></span>气泡大小 = 杯数，点击看明细</div>
+          <div class="map-legend"><span class="dot-demo"></span>陆地　<span class="bubble-demo"></span>气泡大小 = 豆库豆子数量，点击看明细</div>
         </div>
         <div class="map-chips" id="map-chips"></div>
-        <div id="map-detail"></div>` : emptyHtml('还没有带产地信息的豆子，去豆库补充产地国家吧', 'fa-earth-americas', '🌍')}
+        <div id="map-detail"></div>` : emptyHtml('豆库还没有带产地信息的豆子，先去添加豆子吧', 'fa-earth-americas', '🌍')}
         ${unmatched.length ? `<div class="map-unmatched">未识别产地的豆子：${unmatched.map((b) => esc(b.name)).join('、')}，可在豆库编辑补充「产地国家」</div>` : ''}
       </section>`;
 
@@ -2515,8 +2703,8 @@ const Views = (() => {
     if (!box || !mapState) return;
     const vis = visibleGroups();
     box.innerHTML = vis.length
-      ? vis.map((g) => `<button class="map-chip ${g.country.key === mapState.sel ? 'sel' : ''}" data-key="${g.country.key}">${esc(g.country.zh)} ${g.cups}杯</button>`).join('')
-      : '<div class="map-unmatched">该产区暂无记录</div>';
+      ? vis.map((g) => `<button class="map-chip ${g.country.key === mapState.sel ? 'sel' : ''}" data-key="${g.country.key}">${esc(g.country.zh)} ${g.beanCount} 支</button>`).join('')
+      : '<div class="map-unmatched">该产区暂无豆子</div>';
   }
 
   /** Canvas 绘制：陆地点阵 + 产国气泡（支持产区放大视图） */
@@ -2563,38 +2751,34 @@ const Views = (() => {
       }
     }
 
-    // 2) 产国气泡（缩小尺寸：世界视图约原先一半；杯数开平方映射半径）
+    // 2) 产国气泡：面积按豆库中的豆子数量开平方映射
     mapState.bubbles = [];
     const groups = visibleGroups();
-    const maxCups = Math.max(1, ...groups.map((g) => g.cups));
+    const maxBeans = Math.max(1, ...groups.map((g) => g.beanCount));
     groups.forEach((g) => {
       const pr = project(g.country.lat, g.country.lng);
       // 产区视图下越界国家（如美国/澳洲质心）钳制到画布边缘
       const x = isRegion ? clamp(pr.x, 12, w - 12) : pr.x;
       const y = isRegion ? clamp(pr.y, 12, h - 12) : pr.y;
       const isSel = g.country.key === mapState.sel;
-      const br = g.cups > 0
-        ? Math.min(5 + Math.sqrt(g.cups / maxCups) * (isRegion ? 9 : w * 0.028), isRegion ? 18 : w * 0.05)
-        : 3.5; // 有豆未冲：空心小点
+      const br = Math.min(
+        5 + Math.sqrt(g.beanCount / maxBeans) * (isRegion ? 9 : w * 0.028),
+        isRegion ? 18 : w * 0.05,
+      );
       mapState.bubbles.push({ key: g.country.key, x, y, r: br });
       if (isSel) { // 选中高亮光环
         ctx.beginPath(); ctx.arc(x, y, br + 3.5, 0, Math.PI * 2);
         ctx.strokeStyle = '#c08552'; ctx.lineWidth = 2; ctx.stroke();
       }
       ctx.beginPath(); ctx.arc(x, y, br, 0, Math.PI * 2);
-      if (g.cups > 0) {
-        ctx.fillStyle = 'rgba(111,78,55,.92)';
-        ctx.fill();
-        ctx.lineWidth = 1.5; ctx.strokeStyle = '#fffdf8'; ctx.stroke();
-        if (br >= 9) { // 气泡够大时写入杯数
-          ctx.fillStyle = '#fffdf8';
-          ctx.font = `bold ${Math.max(9, br * 0.72)}px Georgia`;
-          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-          ctx.fillText(String(g.cups), x, y + 0.5);
-        }
-      } else {
-        ctx.fillStyle = '#fffdf8'; ctx.fill();
-        ctx.lineWidth = 1.5; ctx.strokeStyle = '#6f4e37'; ctx.stroke();
+      ctx.fillStyle = 'rgba(111,78,55,.92)';
+      ctx.fill();
+      ctx.lineWidth = 1.5; ctx.strokeStyle = '#fffdf8'; ctx.stroke();
+      if (br >= 9) { // 气泡够大时写入豆子数量
+        ctx.fillStyle = '#fffdf8';
+        ctx.font = `bold ${Math.max(9, br * 0.72)}px Georgia`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(String(g.beanCount), x, y + 0.5);
       }
       // 3) 产区放大视图：气泡旁标注国名，信息更细节
       if (isRegion) {
@@ -2621,17 +2805,26 @@ const Views = (() => {
     if (!box || !mapState) return;
     const g = mapState.groups.find((x) => x.country.key === mapState.sel);
     if (!g) { box.innerHTML = ''; return; }
+    const beans = [...g.beans].sort((a, b) =>
+      Number(b.status === 'active') - Number(a.status === 'active') || (b.createdAt || 0) - (a.createdAt || 0));
     box.innerHTML = `
       <div class="card">
         <div class="map-detail-head">
           <span class="map-detail-title"><i class="fa-solid fa-location-dot" data-emo="📍"></i> ${esc(g.country.zh)}</span>
-          <span class="map-detail-sub">${g.beans.length} 支豆 · ${g.cups} 杯</span>
+          <span class="map-detail-sub">${g.beanCount} 支豆${g.activeCount ? ` · ${g.activeCount} 支在喝` : ''}</span>
         </div>
-        ${g.beans.sort((a, b) => b.cups - a.cups).map(({ bean, cups, avg }) => `
-          <div class="list-row">
-            <span class="lr-name">${esc(bean.name)}</span>
-            <span class="map-bean-meta">${cups} 杯${avg != null ? ' · ★' + avg.toFixed(1) : ''}</span>
-          </div>`).join('')}
+        ${beans.map((bean) => {
+          const info = [bean.region, bean.variety, bean.process, bean.roastLevel].filter(Boolean).join(' · ');
+          const isFinished = bean.status === 'finished';
+          return `
+          <div class="list-row map-bean-row">
+            <div class="map-bean-copy">
+              <span class="lr-name">${esc(bean.name)}</span>
+              ${info ? `<span class="map-bean-sub">${esc(info)}</span>` : ''}
+            </div>
+            <span class="map-bean-meta">${isFinished ? '已喝完' : `${Math.round(num(bean.remainingWeight))}g`}</span>
+          </div>`;
+        }).join('')}
       </div>`;
   }
 
@@ -2690,27 +2883,37 @@ const Views = (() => {
 
     const activeBeans = beans.filter((b) => b.status === 'active').length;
 
-    // 五维平均分
+    // 五维平均分只统计实际填写的记录，快速记录的 null 不会被当成 0 分。
     const dims = ['acidity', 'sweetness', 'bitterness', 'body', 'aroma'];
-    const avg = dims.map((k) => entries.reduce((s, e) => s + num(e.tasting?.[k]), 0) / entries.length);
+    const avg = dims.map((k) => {
+      const values = entries.map((e) => e.tasting?.[k]).filter((v) => v != null && Number.isFinite(Number(v))).map(Number);
+      return values.length ? values.reduce((s, v) => s + v, 0) / values.length : 0;
+    });
+    const hasTasteStats = entries.some((e) => dims.some((k) => e.tasting?.[k] != null));
 
-    // 每支豆子杯数排行（前 8）
+    // 杯数排行：关联豆子按豆子聚合；无豆子的快速记录按饮品名称聚合。
     const perBean = {};
-    entries.forEach((e) => { perBean[e.beanId] = (perBean[e.beanId] || 0) + 1; });
-    const top = Object.entries(perBean).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    entries.forEach((e) => {
+      const key = e.beanId || `drink:${(e.drinkName || '未命名饮品').trim()}`;
+      const item = perBean[key] || { cups: 0, label: beanMap[e.beanId]?.name || e.drinkName || (e.beanId ? '已删除豆子' : '未命名饮品') };
+      item.cups++;
+      perBean[key] = item;
+    });
+    const top = Object.values(perBean).sort((a, b) => b.cups - a.cups).slice(0, 8);
 
-    // 评分趋势（按日期升序，取每天均值）
+    // 评分趋势只纳入已评分记录，按日期升序取每天均值。
     const perDay = {};
     entries.forEach((e) => {
-      (perDay[e.date] = perDay[e.date] || []).push(num(e.tasting?.score));
+      if (e.tasting?.score == null || !Number.isFinite(Number(e.tasting.score))) return;
+      (perDay[e.date] = perDay[e.date] || []).push(Number(e.tasting.score));
     });
     const days = Object.keys(perDay).sort();
     const dayAvg = days.map((k) => perDay[k].reduce((a, b) => a + b, 0) / perDay[k].length);
 
-    // 按器具类型的杯数分布
+    // 未选择器具的快速记录独立归入「未记录」，不计入手冲。
     const perType = {};
     entries.forEach((e) => {
-      const t = prepMap[e.preparationId]?.type || 'pour-over';
+      const t = prepMap[e.preparationId]?.type || 'unrecorded';
       perType[t] = (perType[t] || 0) + 1;
     });
 
@@ -2719,13 +2922,13 @@ const Views = (() => {
         <h2 class="page-title">统计</h2>
         <div class="stat-cards">
           <div class="card stat-card"><div class="sc-num">${entries.length}</div><div class="sc-label">总杯数</div></div>
-          <div class="card stat-card"><div class="sc-num">${streak}</div><div class="sc-label">连续冲煮天数</div></div>
+          <div class="card stat-card"><div class="sc-num">${streak}</div><div class="sc-label">连续记录天数</div></div>
           <div class="card stat-card"><div class="sc-num">${activeBeans}</div><div class="sc-label">在喝豆子</div></div>
         </div>
         <a class="card map-entry" href="#/map"><i class="fa-solid fa-earth-americas" data-emo="🌍"></i> 世界产地地图 · 看看咖啡来自哪里 ›</a>
-        <div class="card chart-card"><h3>五维平均分</h3><div class="chart-box"><canvas id="c-radar"></canvas></div></div>
-        <div class="card chart-card"><h3>豆子杯数排行</h3><div class="chart-box"><canvas id="c-bar"></canvas></div></div>
-        <div class="card chart-card"><h3>评分趋势</h3><div class="chart-box"><canvas id="c-line"></canvas></div></div>
+        <div class="card chart-card"><h3>五维平均分</h3>${hasTasteStats ? '<div class="chart-box"><canvas id="c-radar"></canvas></div>' : '<p class="chart-empty">填写五维品鉴后，这里会显示平均分。</p>'}</div>
+        <div class="card chart-card"><h3>饮品 / 豆子杯数排行</h3><div class="chart-box"><canvas id="c-bar"></canvas></div></div>
+        <div class="card chart-card"><h3>评分趋势</h3>${days.length ? '<div class="chart-box"><canvas id="c-line"></canvas></div>' : '<p class="chart-empty">为记录评分后，这里会显示评分趋势。</p>'}</div>
         <div class="card chart-card"><h3>器具类型分布</h3><div class="chart-box"><canvas id="c-pie"></canvas></div></div>
         ${flavorDictHtml()}
       </section>`;
@@ -2745,8 +2948,8 @@ const Views = (() => {
     // 横向条形图：豆子杯数排行
     safeChart($('#c-bar'), {
       type: 'bar',
-      data: { labels: top.map(([id]) => (beanMap[id]?.name || '已删除').slice(0, 10)),
-        datasets: [{ data: top.map(([, c]) => c), backgroundColor: PALETTE, borderRadius: 6 }] },
+      data: { labels: top.map((item) => item.label.slice(0, 10)),
+        datasets: [{ data: top.map((item) => item.cups), backgroundColor: PALETTE, borderRadius: 6 }] },
       options: { ...baseOpts, indexAxis: 'y', scales: { x: { ticks: { stepSize: 1 }, grid: { color: '#eee4d4' } }, y: { grid: { display: false } } } },
     });
 
@@ -2761,7 +2964,7 @@ const Views = (() => {
     // 环形图：器具类型分布
     safeChart($('#c-pie'), {
       type: 'doughnut',
-      data: { labels: Object.keys(perType).map((t) => TYPE_LABEL[t] || t),
+      data: { labels: Object.keys(perType).map((t) => t === 'unrecorded' ? '未记录' : (TYPE_LABEL[t] || t)),
         datasets: [{ data: Object.values(perType), backgroundColor: PALETTE, borderColor: '#fffdf8', borderWidth: 2 }] },
       options: { ...baseOpts, plugins: { legend: { position: 'right' } } },
     });
@@ -2949,7 +3152,7 @@ const Views = (() => {
       case '':         await timeline(); break;
       case 'library':  await library(b || 'beans'); break;
       case 'bean':     await beanForm(b === 'edit' ? c : null); break;
-      case 'entry':    await entryForm(b === 'edit' ? c : null); break;
+      case 'entry':    await entryForm(b === 'edit' ? c : null, b === 'new' ? c : null); break;
       case 'visit':    await visitForm(b === 'edit' ? c : null); break;
       case 'stats':    await stats(); break;
       case 'map':      await mapView(); break;

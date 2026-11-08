@@ -15,7 +15,7 @@
 - **豆库管理**：在喝/已喝完分组、养豆天数与赏味期状态、剩余克数进度条、风味标签（按风味轮 16 大类着色）；器具与磨豆机增删改/归档
 - **拍照识别**：咖啡豆包装卡 → 压缩 → 大模型识别产地/产区/烘焙度/处理法等并回填（需用户确认）；探店菜单/出品卡识别，奶咖自动归类并记录意式豆种类，手冲记录豆子品种信息
 - **探店打卡**：黑咖/奶咖/手冲/特调/其他五大品类，支持自定义品种；奶咖可选意式豆种类（拼配/SOE 等），手冲可记录产地/豆种/处理法
-- **世界产地地图**：零依赖 Canvas 点阵世界地图，杯数气泡、按常规产区（非洲/中美与加勒比/南美洲/亚太）放大细节视图并标注国名
+- **世界产地地图**：零依赖 Canvas 点阵世界地图，按豆库档案聚合产地与国家，气泡大小对应豆子数量；支持按常规产区（非洲/中美与加勒比/南美洲/亚太）放大查看，并展示豆子产区、处理法、烘焙度与库存状态
 - **中国版风味轮**：16 大类 64 种本地化风味的 Canvas 环形轮盘选择器，风味标签全局按大类着色
 - **统计**：总杯数、连续冲煮天数、五维平均分雷达图、豆子杯数排行、评分趋势、器具类型分布
 - **设置**：4 家大模型服务商切换（智谱 GLM / 通义千问 / OpenAI / Gemini）、连接测试、JSON 导出/导入、清空数据
@@ -77,7 +77,7 @@ A pure-static, mobile-first personal coffee journal PWA. Log your daily brews, c
 - **Bean library**: active/finished grouping, roast-age & prime-window badges, remaining-weight progress bar, flavor tags colored by the 16 flavor-wheel categories; brewers & grinders CRUD/archive
 - **Photo recognition**: bean card → compression → LLM extracts origin/region/roast/process into the form (user confirms before saving); café menu/cup recognition with milk-drink classification, espresso-bean options, and pour-over bean details
 - **Café visits**: 5 drink categories (black / milk / pour-over / signature / other) with custom names; milk drinks track espresso bean type, pour-overs track origin/variety/process
-- **World origin map**: dependency-free Canvas dot-matrix world map with cup-count bubbles; zoom into conventional coffee regions (Africa / Central America & Caribbean / South America / Asia-Pacific) with country labels
+- **World origin map**: dependency-free Canvas dot-matrix world map aggregated from the bean library, with bubbles sized by bean count; zoom into conventional coffee regions (Africa / Central America & Caribbean / South America / Asia-Pacific) with country labels, processing, roast level, and inventory status
 - **Chinese flavor wheel**: Canvas donut-wheel picker with 16 categories & 64 localized flavors; flavor tags colored by category everywhere
 - **Stats**: total cups, brewing streak, average radar, bean leaderboard, score trend, brewer-type distribution
 - **Settings**: 4 LLM providers (Zhipu GLM / Qwen / OpenAI / Gemini), connection test, JSON export/import, data wipe

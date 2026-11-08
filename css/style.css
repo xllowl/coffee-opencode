@@ -410,7 +410,8 @@ a.dp-card:active { transform: scale(.98); }
 /* ---------------- 表单 ---------------- */
 .form { display: flex; flex-direction: column; gap: 12px; }
 .f-label { display: flex; flex-direction: column; gap: 5px; font-size: 14px; color: var(--coffee); }
-.f-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.f-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.f-row > * { min-width: 0; }
 .input, input, select, textarea {
   font-family: inherit; font-size: 16px; /* >=16px 防止 iOS 聚焦自动放大 */
   color: var(--ink); background: #fff;
@@ -593,6 +594,9 @@ input[type=range]::-moz-range-thumb {
 .map-detail-title { font-family: var(--font-hand); font-size: 17px; }
 .map-detail-sub { font-size: 13px; color: var(--muted); }
 .map-bean-meta { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.map-bean-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.map-bean-copy .lr-name { flex: none; overflow-wrap: anywhere; }
+.map-bean-sub { font-size: 12px; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
 .map-unmatched { font-size: 12px; color: var(--muted); padding: 4px 6px; line-height: 1.8; }
 .map-entry {
   display: block; text-decoration: none; text-align: center;
@@ -771,6 +775,58 @@ input[type=range]::-moz-range-thumb {
   z-index: 200; max-width: 86vw; text-align: center;
 }
 #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* ---------------- 快速 / 详细记录 ---------------- */
+.entry-mode {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 5px;
+  padding: 5px; margin: 0 0 12px;
+  border: 1px solid var(--line); border-radius: 14px;
+  background: #eee6da;
+}
+.entry-mode button {
+  min-height: 54px; padding: 7px 10px;
+  border: 1px solid transparent; border-radius: 10px;
+  background: transparent; color: var(--muted);
+  font-family: inherit; cursor: pointer;
+  transition: background .15s ease, color .15s ease, box-shadow .15s ease;
+}
+.entry-mode button span, .entry-mode button small { display: block; }
+.entry-mode button span { font-size: 16px; font-weight: 700; }
+.entry-mode button small { margin-top: 2px; font-size: 11px; font-weight: 400; }
+.entry-mode button.active {
+  background: var(--card); color: var(--coffee); border-color: var(--line);
+  box-shadow: 0 2px 8px rgba(62, 47, 37, .1);
+}
+.entry-intro { margin: -2px 4px 12px; color: var(--muted); font-size: 13px; line-height: 1.7; }
+.quick-card { display: flex; flex-direction: column; gap: 12px; margin-bottom: 4px; }
+.optional { color: var(--muted); font-size: 12px; font-weight: 400; }
+.quick-card textarea { min-height: 68px; }
+.quick-extra { border-top: 1px dashed var(--line); padding-top: 10px; }
+.quick-extra summary {
+  min-height: 40px; display: flex; align-items: center; justify-content: space-between;
+  color: var(--coffee); font-size: 14px; cursor: pointer; list-style: none;
+}
+.quick-extra summary::-webkit-details-marker { display: none; }
+.quick-extra summary::before { content: '+'; margin-right: 8px; color: var(--accent); font-size: 19px; }
+.quick-extra[open] summary::before { content: '−'; }
+.quick-extra summary span { margin-left: auto; color: var(--muted); font-size: 12px; }
+.quick-extra[open] summary { margin-bottom: 10px; }
+.field-hint, .detail-kept { margin: 8px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
+.detail-kept { padding: 8px 10px; border-radius: 8px; background: #f6eee1; color: var(--coffee); }
+#quick-form { padding-bottom: 76px; }
+.entry-submit-bar {
+  position: fixed; z-index: 35; left: 50%; transform: translateX(-50%);
+  bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + 8px);
+  width: min(calc(100% - 28px), 612px); padding: 8px;
+  border: 1px solid rgba(230, 219, 201, .9); border-radius: 15px;
+  background: rgba(255, 253, 248, .96); box-shadow: 0 5px 22px rgba(62, 47, 37, .16);
+  backdrop-filter: blur(10px);
+}
+.quick-submit { min-height: 48px; font-size: 17px; font-weight: 700; }
+.pill-quick { background: #e9e4f1; color: #635287; border-color: #d9d0e8; }
+.params-empty, .detail-empty, .chart-empty { color: var(--muted); font-size: 13px; }
+.detail-empty { margin: 4px 0; line-height: 1.7; }
+.chart-empty { margin: 0; padding: 34px 8px; text-align: center; }
 
 /* 桌面端稍宽留白 */
 @media (min-width: 700px) {
