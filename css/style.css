@@ -391,6 +391,7 @@ a.dp-card:active { transform: scale(.98); }
 }
 .bc-remain { font-size: 12px; color: var(--muted); margin-top: 4px; }
 .bc-actions { display: flex; flex-direction: column; gap: 6px; }
+.bc-actions .btn-finish { color: var(--coffee); background: #fbf3e7; border-color: #dec8ab; }
 
 .finished-wrap { margin-top: 6px; }
 .finished-wrap summary {

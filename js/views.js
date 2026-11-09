@@ -927,6 +927,21 @@ const Views = (() => {
       const id = btn.closest('.bean-card').dataset.id;
       if (btn.dataset.act === 'edit') {
         location.hash = '#/bean/edit/' + id;
+      } else if (btn.dataset.act === 'finish') {
+        const bean = await Store.beans.get(id);
+        if (!bean || bean.status === 'finished') return;
+        const remaining = Math.round(num(bean.remainingWeight));
+        const ok = await confirmDlg(
+          `将「${bean.name}」标记为已喝完？剩余 ${remaining}g 会归零，已有冲煮记录会保留。之后可在编辑豆子时重新填写余量恢复在喝。`,
+          { okText: '标记喝完' },
+        );
+        if (!ok) return;
+        bean.status = 'finished';
+        bean.remainingWeight = 0;
+        bean.finishedAt = Date.now();
+        await Store.beans.put(bean);
+        toast('已标记为喝完');
+        library('beans');
       } else if (btn.dataset.act === 'del') {
         const bean = await Store.beans.get(id);
         // 删除二次确认
@@ -960,6 +975,7 @@ const Views = (() => {
           <div class="bc-remain">剩余 ${Math.round(num(b.remainingWeight))} / ${num(b.totalWeight)} g</div>
         </div>
         <div class="bc-actions">
+          ${b.status !== 'finished' ? '<button class="btn btn-mini btn-finish" data-act="finish">喝完</button>' : ''}
           <button class="btn btn-mini" data-act="edit">编辑</button>
           <button class="btn btn-mini btn-danger" data-act="del">删除</button>
         </div>
