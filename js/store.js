@@ -1,85 +1,120 @@
-/* ============================================================
- * store.js — localForage 数据层
- * 五个 store：beans（咖啡豆）/ entries（冲煮记录）/
- *             preparations（冲煮器具）/ mills（磨豆机）/
- *             visits（探店记录）
- * ============================================================ */
-const Store = (() => {
-  // 同一数据库下的五个 objectStore（localForage 底层走 IndexedDB）
-  const beans = localforage.createInstance({ name: 'coffee-journal', storeName: 'beans' });
-  const entries = localforage.createInstance({ name: 'coffee-journal', storeName: 'entries' });
-  const preparations = localforage.createInstance({ name: 'coffee-journal', storeName: 'preparations' });
-  const mills = localforage.createInstance({ name: 'coffee-journal', storeName: 'mills' });
-  const visits = localforage.createInstance({ name: 'coffee-journal', storeName: 'visits' });
+import { collections, parseBackup } from './domain/backup.js';
+import { reconcile } from './domain/inventory.js';
 
-  // 通用 CRUD 包装：localForage 是 key-value 形式，getAll 通过 iterate 收集
-  const wrap = (store) => ({
-    async getAll() {
-      const list = [];
-      await store.iterate((v) => { list.push(v); });
-      return list;
-    },
-    get: (id) => store.getItem(id),
-    put: (item) => store.setItem(item.id, item),
-    remove: (id) => store.removeItem(id),
-    clear: () => store.clear(),
+export function newId(prefix) {
+  const suffix = crypto.getRandomValues(new Uint32Array(1))[0].toString(36);
+  return prefix + '_' + Date.now() + '_' + suffix;
+}
+
+const defaults = [
+  ['V60', 'pour-over'], ['Chemex', 'pour-over'], ['爱乐压', 'immersion'],
+  ['法压壶', 'immersion'], ['意式', 'espresso'], ['冷萃', 'cold-brew'],
+].map(([name, type], index) => ({ id: 'p_default_' + index, name, type, isArchived: false }));
+
+function request(req) {
+  return new Promise((resolve, reject) => {
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
   });
+}
 
-  // 首次运行预置的 6 个常用器具
-  const DEFAULT_PREPARATIONS = [
-    { name: 'V60',    type: 'pour-over'  },
-    { name: 'Chemex', type: 'pour-over'  },
-    { name: '爱乐压', type: 'immersion'  },
-    { name: '法压壶', type: 'immersion'  },
-    { name: '意式',   type: 'espresso'   },
-    { name: '冷萃',   type: 'cold-brew'  },
-  ];
-
-  /** 首次运行：若无器具数据则写入预置器具 */
-  async function seed() {
-    const count = await preparations.length();
-    if (count === 0) {
-      for (let i = 0; i < DEFAULT_PREPARATIONS.length; i++) {
-        const id = 'p_' + (Date.now() + i); // +i 避免同一毫秒 id 冲突
-        await preparations.setItem(id, { id, ...DEFAULT_PREPARATIONS[i], isArchived: false });
-      }
-    }
-  }
-
-  // 包装后的公开 API（get/put/remove 等方法）
-  const api = {
-    beans: wrap(beans),
-    entries: wrap(entries),
-    preparations: wrap(preparations),
-    mills: wrap(mills),
-    visits: wrap(visits),
+// localForage 各版本建表顺序不同，先按当前版本打开。仅在缺表时升级。
+async function connect(name, version) {
+  const open = indexedDB.open(name, version);
+  open.onupgradeneeded = () => {
+    const db = open.result;
+    for (const key of collections) if (!db.objectStoreNames.contains(key)) db.createObjectStore(key);
   };
+  open.onblocked = () => window.dispatchEvent(new Event('journalblocked'));
+  const db = await request(open);
+  if (collections.some(key => !db.objectStoreNames.contains(key))) {
+    db.close();
+    return connect(name, db.version + 1);
+  }
+  return db;
+}
 
-  /**
-   * 调整豆子剩余克数（核心业务规则 1/2/3 的底层实现）
-   * @param {string} beanId
-   * @param {number} delta 负数=扣减（冲了一杯），正数=回补（删除/编辑记录）
-   */
-  async function adjustBeanWeight(beanId, delta) {
-    // 注意：必须走包装层 api.beans（localForage 原始实例只有 getItem，没有 get）
-    const b = await api.beans.get(beanId);
-    if (!b) return;
-    b.remainingWeight = Math.round((Number(b.remainingWeight || 0) + delta) * 10) / 10;
-    if (b.remainingWeight <= 0) {
-      // 扣到 0 及以下：见底，状态变为 finished
-      b.remainingWeight = Math.max(0, b.remainingWeight);
-      b.status = 'finished';
-    } else if (b.status === 'finished') {
-      // 回补后大于 0：恢复 active
-      b.status = 'active';
+export function createStore(name = 'coffee-journal') {
+  let connection;
+
+  // work 只等待本事务中的 IDB 请求。对外 Promise 必须等到事务提交才成功。
+  async function transaction(keys, mode, work) {
+    connection ??= connect(name).then(db => {
+      db.onversionchange = () => { db.close(); connection = null; };
+      return db;
+    }).catch(error => { connection = null; throw error; });
+    const db = await connection;
+    const tx = db.transaction(keys, mode);
+    const stores = Object.fromEntries(keys.map(key => [key, tx.objectStore(key)]));
+    const committed = new Promise((resolve, reject) => {
+      tx.oncomplete = resolve;
+      tx.onabort = () => reject(tx.error || new Error('事务已取消'));
+    });
+    try {
+      const value = await work(stores);
+      await committed;
+      return value;
+    } catch (error) {
+      try { tx.abort(); } catch { /* IDB 可能已回滚 */ }
+      await committed.catch(() => {});
+      throw error;
     }
-    await api.beans.put(b);
   }
 
-  /** 清空全部数据（设置页「清空全部数据」用） */
-  async function clearAll() {
-    await Promise.all([beans.clear(), entries.clear(), preparations.clear(), mills.clear(), visits.clear()]);
+  function collection(key) {
+    const run = (mode, op) => transaction([key], mode, db => request(op(db[key])));
+    return {
+      get: id => run('readonly', table => table.get(id)),
+      getAll: () => run('readonly', table => table.getAll()),
+      put: row => run('readwrite', table => table.put(row, row.id)),
+      remove: id => run('readwrite', table => table.delete(id)),
+    };
   }
 
-  return { ...api, seed, adjustBeanWeight, clearAll };
-})();
+  function writeEntry(id, next) {
+    return transaction(['beans', 'entries'], 'readwrite', async ({ beans, entries }) => {
+      const previous = await request(entries.get(id));
+      const ids = [...new Set([previous?.beanId, next?.beanId].filter(Boolean))];
+      const stock = new Map(await Promise.all(ids.map(async key => [key, await request(beans.get(key))])));
+      for (const item of reconcile(previous, next, stock)) beans.put(item, item.id);
+      if (next) entries.put(next, id);
+      else entries.delete(id);
+    });
+  }
+
+  function snapshot() {
+    return transaction(collections, 'readonly', async db => {
+      const data = { version: 1, exportedAt: new Date().toISOString() };
+      await Promise.all(collections.map(async key => { data[key] = await request(db[key].getAll()); }));
+      return data;
+    });
+  }
+
+  async function restore(data) {
+    const backup = parseBackup(data);
+    await transaction(collections, 'readwrite', db => {
+      for (const key of collections) {
+        db[key].clear();
+        for (const item of backup[key]) db[key].add(item, item.id);
+      }
+    });
+  }
+
+  return {
+    ...Object.fromEntries(collections.map(key => [key, collection(key)])),
+    entries: {
+      ...collection('entries'),
+      put: row => writeEntry(row.id, structuredClone(row)),
+      remove: id => writeEntry(id, null),
+    },
+    seed: () => transaction(['preparations'], 'readwrite', async ({ preparations }) => {
+      if (!await request(preparations.count())) {
+        for (const row of defaults) preparations.add(row, row.id);
+      }
+    }),
+    snapshot, restore,
+    reset: () => restore({ preparations: defaults, beans: [], entries: [], mills: [], visits: [] }),
+  };
+}
+
+export const Store = createStore();

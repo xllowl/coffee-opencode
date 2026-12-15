@@ -1,75 +1,47 @@
-/* ============================================================
- * sw.js — Service Worker：离线缓存
- * 策略：
- *  - 同源应用文件（html/js/css）：网络优先，失败回退缓存
- *    （保证代码更新能立即到达用户，不会被旧缓存卡住）
- *  - CDN 资源（jsdelivr）：缓存优先（内容稳定，减少请求）
- * 版本号CACHE 每次发布更新，activate 时清理旧缓存
- * ============================================================ */
-const CACHE = 'coffee-journal-v5';
-
-// 预缓存清单（CDN 部分；同源文件走网络优先 + 运行时缓存）
-const ASSETS = [
-  'https://cdn.jsdelivr.net/npm/localforage@1.10.0/dist/localforage.min.js',
-  'https://cdn.jsdelivr.net/npm/chart.js@4',
-  'https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css',
+// 固定版本缓存整套模块，避免离线时切到未打开过的页面却缺少脚本。
+const prefix = 'coffee-journal-' + encodeURIComponent(self.registration.scope) + '-v';
+const cacheName = prefix + '6';
+const assets = [
+  './index.html', './manifest.json', './icon.svg',
+  './css/style.css', './css/journal.css', './art/morning.svg', './art/notebook.svg',
+  './vendor/chart.js', './vendor/qrcode.js', './vendor/icons.css', './vendor/solid.woff2',
+  './methods/filter.png', './methods/origami.png', './methods/switchcup.png',
+  './js/app.js', './js/store.js',
+  ...['backup','flavors','inventory','methods','worldmap'].map(file => './js/domain/' + file + '.js'),
+  ...['bean','entry','library','map','settings','stats','timeline','visit'].map(file => './js/pages/' + file + '.js'),
+  ...['backups','image','llm','shops'].map(file => './js/services/' + file + '.js'),
+  ...['common','lifecycle','recognition','share','wheel'].map(file => './js/ui/' + file + '.js'),
 ];
-
-self.addEventListener('install', (e) => {
-  e.waitUntil((async () => {
-    const cache = await caches.open(CACHE);
-    // Promise.allSettled：CDN 被拦截时静默跳过，不阻断安装
-    await Promise.allSettled(ASSETS.map((u) => cache.add(u)));
-    self.skipWaiting(); // 立即接管，不等旧 SW 退出
+const urls = new Set(assets.map(asset => new URL(asset, self.registration.scope).href));
+self.addEventListener('install', event => {
+  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(assets)));
+});
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    for (const key of await caches.keys()) {
+      if (key !== cacheName && (key.startsWith(prefix) || /^coffee-journal-v[1-5]$/.test(key))) await caches.delete(key);
+    }
+    await self.clients.claim();
   })());
 });
-
-self.addEventListener('activate', (e) => {
-  e.waitUntil((async () => {
-    // 清理所有旧版本缓存（包括 v1 那份有 bug 的代码）
-    const keys = await caches.keys();
-    await Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)));
-    self.clients.claim();
-  })());
-});
-
-self.addEventListener('fetch', (e) => {
-  const req = e.request;
-  if (req.method !== 'GET') return; // 大模型 API 均为 POST，不缓存直接放行
+self.addEventListener('fetch', event => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
   const url = new URL(req.url);
-
-  // CDN 资源：缓存优先，未命中则网络并回写
-  if (url.hostname.endsWith('jsdelivr.net')) {
-    e.respondWith((async () => {
-      const cached = await caches.match(req);
-      if (cached) return cached;
-      const res = await fetch(req);
-      if (res.ok) {
-        const cache = await caches.open(CACHE);
-        cache.put(req, res.clone());
-      }
-      return res;
-    })());
-    return;
-  }
-
-  // 同源应用文件：网络优先，离线回退缓存；导航请求离线兜底 index.html
-  if (url.origin === location.origin) {
-    e.respondWith((async () => {
-      try {
-        const res = await fetch(req);
-        if (res.ok) {
-          const cache = await caches.open(CACHE);
-          cache.put(req, res.clone());
-        }
-        return res;
-      } catch (err) {
-        const cached = await caches.match(req, { ignoreSearch: true });
-        if (cached) return cached;
-        if (req.mode === 'navigate') return caches.match('./index.html');
-        throw err;
-      }
-    })());
-  }
-  // 其他跨域 GET：直接放行（不干预）
+  if (url.origin !== location.origin || !url.href.startsWith(self.registration.scope)) return;
+  const target = url.pathname === new URL(self.registration.scope).pathname
+    ? new URL('./index.html', self.registration.scope).href : url.origin + url.pathname;
+  if (!urls.has(target)) return;
+  event.respondWith((async () => {
+    const cache = await caches.open(cacheName);
+    try {
+      const response = await fetch(req);
+      if (response.ok) await cache.put(target, response.clone()).catch(() => {});
+      return response;
+    } catch (error) {
+      const saved = await cache.match(target);
+      if (saved) return saved;
+      throw error;
+    }
+  })());
 });

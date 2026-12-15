@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 290" fill="none">
+ <defs>
+  <linearGradient id="fade"><stop stop-color="white" stop-opacity="0"/><stop offset=".27" stop-color="white"/></linearGradient>
+  <mask id="edge"><path fill="url(#fade)" d="M0 0h700v290H0z"/></mask>
+  <pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(25)"><path d="M1 0v5" stroke="#402f22" stroke-width=".8" opacity=".48"/></pattern>
+  <g id="leaf" stroke="#3f4938" stroke-linecap="round" stroke-linejoin="round">
+   <path d="M0 0Q-23-10-33-31T-48-74C-34-66-11-72 0-46S2-10 0 0Z" fill="#707a4e" stroke-width="2"/>
+   <path fill="#495b40" d="M0 0Q-23-10-33-31T-48-74Q-16-42 0 0"/>
+   <path d="M0 0Q-18-47-48-74M-8-18l-1-24m-7 9-5-22m-2 11-5-16m15 33-18-10m9-6-14-9M-5-12l-17-12" stroke="#d1c68e"/>
+  </g>
+  <g id="berry" stroke="#773524" stroke-width="1.6">
+   <ellipse rx="9" ry="11" fill="#be4b2e"/><path d="M-4-4q1-3 4-3" stroke="#ffc887" stroke-linecap="round" stroke-width="2.5"/>
+  </g>
+  <g id="bean" stroke="#482e21" stroke-width="1.8">
+   <ellipse rx="14" ry="8.5" fill="#84452c"/><path d="M-13 1C-3-6 5 6 13-2" stroke="#e3a768" stroke-width="2.8"/><path d="M-13 0C-3-7 5 5 13-3"/>
+  </g>
+  <filter id="paper"><feTurbulence type="fractalNoise" baseFrequency=".64" numOctaves="3" stitchTiles="stitch"/></filter>
+ </defs>
+ <g mask="url(#edge)">
+  <circle cx="485" cy="91" r="65" fill="#e89a5b"/>
+  <path d="M43 142Q104 134 149 104L195 80 238 95 304 72 367 117 420 119 490 92 539 103 603 71 707 36V243H0" fill="#d7c7a2"/>
+  <path d="M0 181L130 133 183 146 276 108 354 142 431 107 507 135 611 92 700 96V222H0" fill="#a7aa7c"/>
+  <path d="M0 179Q147 148 233 180T436 140Q523 166 603 121T700 109V245H0" fill="#778660"/>
+  <path d="M0 173Q173 213 256 174T449 186Q526 139 700 158V238H0" fill="#515f44"/>
+  <path d="M87 162q94-26 185 17m-160-8q61-13 128 14m281-12q68-58 162-59m-147 67q70-55 155-59" stroke="#eee5c4" opacity=".65" stroke-width="1.4"/>
+  <path d="M0 222Q168 184 360 191T700 186V290H0" fill="#d59a61"/>
+  <path d="M0 209L700 196M20 247l356-10m133 14 191-4m-700 35 700-15m-582-38 144-4m-89 26 200-5m37 33 110-2m-417-7 118-4m324-56 133-3" stroke="#a7693c" stroke-width="2"/>
+  <path d="M84 59h140m-115-8h52m329 13h148m-121-7h62" stroke="#fff8e4" stroke-linecap="round" stroke-width="3"/>
+  <path d="M207 44q7-1 11 5 3-8 10-10m-39-8q5 0 9 4 1-6 7-8m27 32q6 0 8 4 3-5 8-6" stroke="#60432d" stroke-width="2" stroke-linecap="round"/>
+  <ellipse cx="359" cy="222" rx="143" ry="15" fill="#88502e" opacity=".55"/>
+  <ellipse cx="501" cy="241" rx="126" ry="14" fill="#88502e" opacity=".55"/>
+  <!-- 波纹滤杯与玻璃分享壶 -->
+  <g stroke="#40291c" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
+   <path d="M354 125c82-20 71 62 28 73" stroke-width="14"/>
+   <path d="M354 125c82-20 71 62 28 73" stroke="#98502b" stroke-width="6"/>
+   <path d="M260 106h103l-4 29 30 63q12 28-64 29t-65-29l27-65z" fill="#f9edcf" fill-opacity=".85"/>
+   <path d="M275 175l-13 29q-4 19 63 19t62-19l-15-29Z" fill="#562e20"/>
+   <ellipse cx="324" cy="175" rx="48" ry="7" fill="#985024"/>
+   <path d="M311 174q18-5 44 0m-65 12q-17 24-3 25" stroke="#dc8b44" stroke-width="3"/>
+   <path d="M296 147l-20 47m80-30 5 11m-5-38 17 42" stroke="#fff9e7" stroke-width="5"/>
+   <path d="M284 120q36 6 77 0l1 18q-37 7-78 0Z" fill="#be643b"/>
+   <path d="M284 130q36 5 77 0" stroke-width="1.5"/>
+   <path d="M370 60q45-16 29 13-8 13-44 14" stroke-width="10"/>
+   <path d="M370 60q45-16 29 13-8 13-44 14" stroke-width="4" stroke="#fff3d6"/>
+   <path d="M253 42h139l-47 66h-41Z" fill="#fff5d9"/>
+   <path d="M334 104l29-57 26-1-46 58" fill="url(#hatch)" stroke="none"/>
+   <path d="M266 53l41 49m-22-48 30 48m-10-47 15 47m6-47v46m19-47-13 46m32-46-25 47m41-48-36 49" stroke-width="2"/>
+   <ellipse cx="322" cy="43" rx="70" ry="8" fill="#fcf1d4"/>
+   <ellipse cx="322" cy="44" rx="57" ry="4" fill="#67422b" stroke-width="2"/>
+   <rect x="265" y="102" width="113" height="10" rx="4" fill="#f7e4bb"/>
+   <!-- 陶杯与碟 -->
+   <path d="M379 222q9 26 109 26t107-26" fill="#e6b678"/>
+   <ellipse cx="487" cy="221" rx="108" ry="16" fill="#fbebc8"/>
+   <path d="M548 168c58-34 52 48-18 39" stroke-width="17"/>
+   <path d="M548 168c58-34 52 48-18 39" stroke="#fff1cf" stroke-width="10"/>
+   <path d="M409 153q3 80 74 77t72-77Z" fill="#fff2d1"/>
+   <path d="M477 228q54-9 54-68l22-4q-2 69-76 72" fill="url(#hatch)" stroke="none"/>
+   <path d="M414 178q67 19 136 0m-132 10q64 17 127 0" stroke="#b64f2c" stroke-width="5"/>
+   <ellipse cx="482" cy="154" rx="73" ry="14" fill="#fff8dd"/>
+   <ellipse cx="482" cy="156" rx="61" ry="9" fill="#60301c" stroke-width="2"/>
+   <path d="M436 155q34-7 82-2" stroke="#c27740" stroke-width="2"/>
+   <path d="M457 129c-26-22 20-22-2-46m25 42c-23-31 20-31-1-64m22 65c-16-18 14-21 4-39" stroke="#fff6dc" stroke-width="5"/>
+  </g>
+  <use href="#bean" transform="translate(264 244) rotate(15)"/>
+  <use href="#bean" transform="translate(226 231) rotate(-31)"/>
+  <use href="#bean" transform="translate(322 252) rotate(-28)"/>
+  <use href="#bean" transform="translate(352 248) rotate(42)"/>
+  <use href="#bean" transform="translate(364 268) rotate(-16)"/>
+  <!-- 咖啡枝叶与果实 -->
+  <g transform="translate(708 34)">
+   <path d="M8 0q-90 42-87 177m12-102 54-23m-62 64q-19-45-77-56m74 87q37-55 89-53" stroke="#493d25" stroke-width="5"/>
+   <use href="#leaf" transform="translate(-86 97) rotate(-28)"/>
+   <use href="#leaf" transform="translate(-119 69) rotate(10) scale(.78)"/>
+   <use href="#leaf" transform="translate(-46 42) rotate(-14) scale(1.25)"/>
+   <use href="#leaf" transform="translate(-63 67) rotate(73) scale(1.3)"/>
+   <use href="#leaf" transform="translate(-53 118) rotate(93) scale(1.18)"/>
+   <use href="#leaf" transform="translate(-80 162) rotate(111) scale(1.4)"/>
+   <use href="#leaf" transform="translate(-77 171) rotate(-121) scale(.91)"/>
+   <use href="#leaf" transform="translate(-65 157) rotate(155) scale(1.6)"/>
+   <use href="#berry" x="-74" y="80"/><use href="#berry" x="-60" y="92"/><use href="#berry" x="-80" y="100"/>
+   <use href="#berry" x="-91" y="119"/><use href="#berry" x="-70" y="117"/><use href="#berry" x="-81" y="134"/>
+  </g>
+  <path filter="url(#paper)" opacity=".27" style="mix-blend-mode:multiply" fill="#fff" d="M0 0h700v290H0z"/>
+ </g>
+</svg>

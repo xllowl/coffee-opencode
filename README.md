@@ -1,107 +1,89 @@
 # 咖啡手账 · Coffee Journal
 
-[English](#english) | [中文](#中文)
-
----
+[中文](#中文) · [English](#english)
 
 ## 中文
 
-一个纯静态、移动端优先的个人咖啡手账 PWA：记录每天的咖啡冲煮、咖啡豆档案、探店打卡与品鉴笔记。数据全部保存在浏览器 IndexedDB 中，无需任何后端；拍摄咖啡豆包装卡片即可调用视觉大模型自动识别并回填表单。
+一本保存在浏览器里的个人咖啡手账。可以在手机上快速记一杯，在电脑上查看时间线、冲煮日历和豆库余量。前端无需构建，既可以部署为静态 PWA，也可以配合本机 Node.js 服务保存多份备份。
 
-### 功能特性
+### 启动
 
-- **手账时间线**：冲煮记录与探店记录按日期混排，GitHub 风格 12 周热力图（月份/周几标签），卡片**左滑删除**（冲煮删除自动回补豆量）
-- **冲煮向导（三步）**：选豆（支持「复制上次参数」）→ 按器具类型动态渲染参数（手冲分段注水+计时震动提醒 / 浸泡倒计时 / 意式 / 冷萃）→ 五维滑块 + 雷达图实时预览、风味标签、心情
-- **豆库管理**：在喝/已喝完分组、养豆天数与赏味期状态、剩余克数进度条、一键标记喝完、风味标签（按风味轮 16 大类着色）；器具与磨豆机增删改/归档
-- **拍照识别**：咖啡豆包装卡 → 压缩 → 大模型识别产地/产区/烘焙度/处理法等并回填（需用户确认）；探店菜单/出品卡识别，奶咖自动归类并记录意式豆种类，手冲记录豆子品种信息
-- **探店打卡**：黑咖/奶咖/手冲/特调/其他五大品类，支持自定义品种；奶咖可选意式豆种类（拼配/SOE 等），手冲可记录产地/豆种/处理法
-- **世界产地地图**：零依赖 Canvas 点阵世界地图，按豆库档案聚合产地与国家，气泡大小对应豆子数量；支持按常规产区（非洲/中美与加勒比/南美洲/亚太）放大查看，并展示豆子产区、处理法、烘焙度与库存状态
-- **中国版风味轮**：16 大类 64 种本地化风味的 Canvas 环形轮盘选择器，风味标签全局按大类着色
-- **统计**：总杯数、连续冲煮天数、五维平均分雷达图、豆子杯数排行、评分趋势、器具类型分布
-- **设置**：4 家大模型服务商切换（智谱 GLM / 通义千问 / OpenAI / Gemini）、连接测试、JSON 导出/导入、清空数据
+在项目根目录使用 Node.js 22 或更新版本运行以下命令。启动服务无需安装依赖。
 
-### 技术栈
-
-- 原生 HTML + CSS + JavaScript (ES6+)，**无构建工具**，直接部署即可运行
-- 仅 3+1 个 CDN 依赖：localForage 1.10（IndexedDB）、Chart.js 4（图表）、霞鹜文楷字体、FontAwesome 6 免费版（图标，带 emoji 降级）
-- Hash 路由单页应用（规避 GitHub Pages 刷新 404）
-- PWA：`manifest.json` + Service Worker（应用文件网络优先、CDN 缓存优先，离线可用；SW 注册失败静默降级）
-
-### 文件结构
-
-```
-├── index.html        # SPA 外壳（视图容器 + 底部 Tab）
-├── manifest.json     # PWA 清单
-├── sw.js             # Service Worker 离线缓存
-├── icon.svg          # 应用图标
-├── .nojekyll
-├── css/style.css     # 手账风格样式（CSS 变量、纸张纹理）
-└── js/
-    ├── app.js        # 初始化、hash 路由、Tab 切换、首次运行预置数据
-    ├── store.js      # localForage 数据层（beans/entries/preparations/mills/visits）
-    ├── llm.js        # 大模型识别（4 服务商、JSON 兜底解析、连接测试）
-    ├── image.js      # 照片压缩（最长边 1280px，JPEG 0.8）
-    ├── views.js      # 全部视图渲染逻辑
-    ├── worldmap.js   # 世界点阵地图数据 + 产国坐标/别名/国旗/产区分组
-    ├── flavors.js    # 中国版风味轮数据（16 大类 64 风味 + 配色）
-    └── icons.js      # FontAwesome 加载检测与 emoji 降级
+```sh
+npm start
 ```
 
-### 核心业务规则
+打开 [本机手账](http://localhost:8080)。端口由 `PORT` 指定，默认 8080。服务只监听 IPv4 回环地址，供本机单人使用。
 
-1. 保存冲煮记录：对应豆子 `remainingWeight -= dose`，≤0 自动转为「已喝完」
-2. 删除冲煮记录：回补豆量，原为「已喝完」且回补后 >0 自动恢复「在喝」
-3. 编辑冲煮记录：先按旧粉量回补，再按新粉量扣减
-4. 养豆天数 = 今天 − 烘焙日期：≤7 养豆期 / 8–45 最佳赏味期 / >45 尽快喝完
+纯静态预览也可以用 `python3 -m http.server 8080 --bind 127.0.0.1`。GitHub Pages 直接发布仓库根目录即可，保留 `.nojekyll`。静态站点隐藏本机备份面板，仍可导入导出 JSON。首次联网访问并完成 Service Worker 安装后，核心页面、图表、二维码和器具图标可离线使用。PWA 需要 HTTPS 或 localhost。
 
-### 部署（GitHub Pages）
+### 记录与回顾
 
-1. `git init && git add . && git commit -m "coffee journal"`
-2. GitHub 新建仓库，关联并 `git push -u origin main`
-3. 仓库 **Settings → Pages**，Source 选 `Deploy from a branch`，分支 `main` / 目录 `/(root)`
-4. 等待 1–2 分钟，访问 `https://<用户名>.github.io/<仓库名>/`
-5. 打开站点 →「设置」填入任一服务商 API Key →「测试连接」成功后即可拍照识别
+- **手账**按日期合并冲煮和探店。按类别筛选或搜索豆名、店名、笔记和风味。点卡片打开详情，左滑可编辑或删除。右侧或下方显示本周与之前 11 周的冲煮日历。
+- **记一杯**支持只填饮品名称，或选豆后切换到详细模式。可复制上次参数，使用手冲分段计时、浸泡倒计时、意式和冷萃表单，记录五维品鉴、风味和心情。
+- **豆库**管理豆子、冲煮器具和磨豆机。烘焙后 0–7 天显示养豆期，8–45 天为最佳赏味期，超过 45 天提示尽快喝完。器具和磨豆机可以归档。
+- **探店**记录门店、出品、价格、多张照片与评分，可提取分享文本里的店铺信息并生成分享卡片。
+- **统计和产地地图**提供五维均值、连续天数、杯数排行、评分趋势、器具分布、风味词典与产地分组。未填的评分不算作零分。
 
-> 本地预览：`python3 -m http.server 8080` 后访问 `http://localhost:8080`。API Key 仅保存在本机 localStorage，不会上传。
+### 数据与升级
 
----
+原有 IndexedDB 数据库名仍是 `coffee-journal`。新版直接读取原 localForage 建立的五张表，只补建缺失的表。请在原浏览器和原站点地址使用。协议、主机或端口不同，浏览器就会使用独立存储，`localhost` 与 `127.0.0.1` 也不同。换地址或设备前，在原站点的设置页导出 JSON，再去新站点导入。清除站点数据会丢失未备份的手账。
+
+冲煮和库存写入同一个 IndexedDB 事务。修改时从库里读取旧记录并回补，再扣除新用量。余量最低为零，库存耗尽时自动标记喝完。新记录有 `deducted` 字段，保存实际扣减克数。原记录没有这个字段时按旧粉量回补。未关联豆子或没填粉量的快速记录不扣库存。
+
+导出包括豆子、冲煮、器具、磨豆机、探店及照片，不包含服务密钥和外观偏好。导入兼容没有 `visits` 的老版文件。导入和恢复会校验结构与重复 ID，确认后整本替换，写入失败会回滚。恢复前如需保留当前内容，请先导出。
+
+### 本机备份
+
+用 `npm start` 打开的设置页有「本机备份」。点击「立即备份」会在电脑上新增一个含照片的明文 JSON 文件。默认目录为 `~/.coffee-journal/backups/`，可用 `COFFEE_BACKUP_DIR` 指定其他非公开目录。单次请求上限 64 MiB，超过时请使用浏览器 JSON 导出。没有定时上传、跨设备同步或自动清理。清空手账不会删除磁盘备份，要移除旧备份可在目录里管理文件。
+
+| 方法与路径 | 功能 |
+| --- | --- |
+| GET /api/backups | 返回备份编号与创建时间 |
+| POST /api/backups | 校验并写入新快照，临时文件写完后再改名 |
+| GET /api/backups/:id | 读取指定快照 |
+
+接口要求请求头 `X-Coffee-Journal: 1`，写入使用 `application/json`。接口不进离线缓存。服务没有账号或多用户隔离，勿通过公网或共享代理暴露。
+
+### 可选联网功能
+
+设置页可选择智谱、通义千问、OpenAI 或 Gemini，模型名可自行填写。识别会把压缩照片和提示发送给选定服务，结果只回填表单。官网搜索可选择 Tavily 或博查，按店名查询。密钥存储于当前浏览器的 localStorage，调用时由浏览器直接发送给对应服务商。默认字体和图标使用本地资源，主动选择霞鹜文楷时从 jsDelivr 加载。
+
+### 代码结构
+
+| 路径 | 职责 |
+| --- | --- |
+| `index.html`、`js/app.js` | 应用外壳、Hash 路由、按页面加载模块 |
+| `js/pages/` | 时间线、库、豆子表单、冲煮、探店、地图、统计、设置 |
+| `js/ui/` | 对话框、图表与计时器清理、风味轮、照片识别交互、分享卡 |
+| `js/domain/` | 库存规则、前后端共用备份校验、地图和风味数据 |
+| `js/store.js` | IndexedDB 建表、事务、快照与恢复 |
+| `js/services/` | 备份客户端、图片压缩、模型请求与店铺查询 |
+| `server/` | 本机 HTTP 服务、静态资源和备份接口 |
+| `css/`、`art/`、`methods/` | 样式、原创 SVG 插画、器具图 |
+| `vendor/` | 自托管的 Chart.js、qrcode-generator、Font Awesome 与许可证 |
+| `sw.js`、`manifest.json` | 离线缓存和 PWA 配置 |
+
+### 开发验证
+
+```sh
+npm ci
+npm test
+npx playwright install chromium
+npm run test:browser
+```
+
+如已安装 Chromium，可用 `CHROME_PATH` 指向可执行文件。浏览器测试使用独立环境和临时备份目录，模拟模型响应，无需真实密钥。更新第三方资源后用 `node scripts/vendor.js` 重新生成静态文件。新增离线资源时同步更新 `sw.js` 的清单和缓存版本。
 
 ## English
 
-A pure-static, mobile-first personal coffee journal PWA. Log your daily brews, coffee bean archives, café visits and tasting notes. All data lives in the browser's IndexedDB — no backend required. Snap a photo of a coffee bean card and a vision LLM auto-fills the form for you.
+Coffee Journal is a local-first PWA for brews, café visits, tasting notes and bean inventory. Search the timeline, follow the 12-week brew calendar, explore origins and reuse brew recipes.
 
-### Features
+Run `npm start` with Node.js 22+ and open [localhost:8080](http://localhost:8080). No build or runtime dependency installation is required. Static hosting, including GitHub Pages at the repository root, supports the full journal with JSON import/export. The optional Node server adds manual, versioned backups on the same computer.
 
-- **Journal timeline**: brew logs and café visits merged by date, GitHub-style 12-week heatmap (month/weekday labels), **swipe left to delete** (bean weight is restored automatically when deleting a brew)
-- **Brew wizard (3 steps)**: pick a bean ("copy last parameters" supported) → parameters rendered per brewer type (pour-over staged pours with timer & vibration, immersion countdown, espresso, cold brew) → 5-dimension sliders with live radar chart, flavor tags, mood
-- **Bean library**: active/finished grouping, roast-age & prime-window badges, remaining-weight progress bar, one-tap "finished" action, flavor tags colored by the 16 flavor-wheel categories; brewers & grinders CRUD/archive
-- **Photo recognition**: bean card → compression → LLM extracts origin/region/roast/process into the form (user confirms before saving); café menu/cup recognition with milk-drink classification, espresso-bean options, and pour-over bean details
-- **Café visits**: 5 drink categories (black / milk / pour-over / signature / other) with custom names; milk drinks track espresso bean type, pour-overs track origin/variety/process
-- **World origin map**: dependency-free Canvas dot-matrix world map aggregated from the bean library, with bubbles sized by bean count; zoom into conventional coffee regions (Africa / Central America & Caribbean / South America / Asia-Pacific) with country labels, processing, roast level, and inventory status
-- **Chinese flavor wheel**: Canvas donut-wheel picker with 16 categories & 64 localized flavors; flavor tags colored by category everywhere
-- **Stats**: total cups, brewing streak, average radar, bean leaderboard, score trend, brewer-type distribution
-- **Settings**: 4 LLM providers (Zhipu GLM / Qwen / OpenAI / Gemini), connection test, JSON export/import, data wipe
+The browser uses the original `coffee-journal` IndexedDB stores. Stay on the same origin to see existing data. Export JSON before changing browsers, hosts or ports. Restoring a validated snapshot replaces all five collections in one transaction. Inventory updates and brew edits also commit together.
 
-### Tech Stack
+Local snapshots include photos and are stored as plain JSON in `~/.coffee-journal/backups/` by default. Set `COFFEE_BACKUP_DIR` to change the directory. Each request is limited to 64 MiB. Browser resets leave disk snapshots intact. The loopback service is intended for a single local user. Keep it off public networks.
 
-- Vanilla HTML + CSS + JavaScript (ES6+). **No build tools** — push and run
-- CDN-only dependencies: localForage 1.10 (IndexedDB), Chart.js 4, LXGW Wenkai font, FontAwesome 6 Free (with emoji fallback)
-- Hash-routed SPA (avoids GitHub Pages 404 on refresh)
-- PWA: `manifest.json` + Service Worker (network-first for app files, cache-first for CDN, offline capable; silently degrades if SW registration fails)
-
-### Core Business Rules
-
-1. Saving a brew: `remainingWeight -= dose`; ≤ 0 → bean marked as finished
-2. Deleting a brew: weight restored; a finished bean returns to active if weight > 0
-3. Editing a brew: restore old dose first, then deduct the new one
-4. Roast age = today − roastDate: ≤7 resting / 8–45 prime / >45 drink soon
-
-### Deployment (GitHub Pages)
-
-1. `git init && git add . && git commit -m "coffee journal"`
-2. Create a GitHub repo and `git push -u origin main`
-3. **Settings → Pages** → `Deploy from a branch` → `main` / `/(root)`
-4. Visit `https://<username>.github.io/<repo>/` after 1–2 minutes
-5. Open Settings, paste any provider's API Key, test the connection, and start scanning
-
-> Local preview: `python3 -m http.server 8080` → `http://localhost:8080`. API keys are stored only in your browser's localStorage and never uploaded.
+Optional recognition and website search send photos or shop queries directly to the configured provider. Keys are stored in browser localStorage and excluded from snapshots. Run `npm ci` and `npm test` for storage and API tests, then `npx playwright install chromium` and `npm run test:browser` for isolated browser tests.

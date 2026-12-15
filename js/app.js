@@ -1,63 +1,67 @@
-/* ============================================================
- * app.js — 初始化、hash 路由、底部 Tab 切换、首次运行预置数据
- * 用 hash 切换视图，避免 GitHub Pages 刷新 404
- * ============================================================ */
-(() => {
-  /** 解析 hash：'#/bean/edit/b_123' → ['bean','edit','b_123'] */
-  function parseHash() {
-    return location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
-  }
+import { Store } from './store.js';
+import { cleanup } from './ui/lifecycle.js';
+import { view, toast } from './ui/common.js';
 
-  // 路由首段 → 底部 Tab 的对应关系（bean 表单归豆库，地图归统计，探店归时间线）
-  const TAB_MAP = { '': 'timeline', library: 'library', bean: 'library', entry: 'add', visit: 'timeline', stats: 'stats', map: 'stats', settings: 'settings' };
+const routes = {
+  timeline: () => import('./pages/timeline.js').then(m => m.timeline()),
+  library: tab => import('./pages/library.js').then(m => m.library(tab)),
+  bean: (action, id) => import('./pages/bean.js').then(m => m.beanForm(action === 'edit' && id)),
+  visit: (action, id) => import('./pages/visit.js').then(m => m.visitForm(action === 'edit' && id)),
+  entry: (action, id) => import('./pages/entry.js').then(m => m.entryForm(action === 'edit' && id, action === 'new' && id)),
+  stats: () => import('./pages/stats.js').then(m => m.stats()),
+  map: () => import('./pages/map.js').then(m => m.mapView()),
+  settings: () => import('./pages/settings.js').then(m => m.settingsPage()),
+};
 
-  function setActiveTab(parts) {
-    const key = TAB_MAP[parts[0] || ''] || 'timeline';
-    document.querySelectorAll('.tabbar a').forEach((a) => {
-      a.classList.toggle('active', a.dataset.tab === key);
-    });
-  }
+function displayError(error) {
+  console.error(error);
+  const message = document.createElement('div');
+  message.className = 'page-error';
+  message.textContent = '无法打开手账 · ' + error.message;
+  view().replaceChildren(message);
+}
 
-  async function render() {
-    const parts = parseHash();
-    setActiveTab(parts);
-    try {
-      await Views.render(parts);
-    } catch (err) {
-      console.error(err);
-      document.getElementById('view').innerHTML =
-        `<div class="page-error"><i class="fa-solid fa-triangle-exclamation" data-emo="😵"></i> 页面渲染失败：${String(err.message || err)}</div>`;
-    }
-    window.scrollTo(0, 0);
-  }
-
-  window.addEventListener('hashchange', render);
-
-  window.addEventListener('DOMContentLoaded', async () => {
-    // 应用用户选择的字体（设置页可切换）
-    document.body.dataset.font = localStorage.getItem('coffee_font') || '';
-
-    // FontAwesome CDN 加载检测，失败时降级为 emoji 文本（不阻塞渲染）
-    Icons.init();
-
-    // 首次运行预置 6 个冲煮器具
-    try { await Store.seed(); } catch (e) { console.warn('预置数据失败', e); }
-
-    // PWA：注册 Service Worker，失败时静默降级（不影响任何功能）
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./sw.js').catch(() => { /* 静默降级 */ });
-      // 若页面此前由旧版 SW 控制，新版接管后自动刷新一次，避免一直跑旧缓存代码
-      if (navigator.serviceWorker.controller) {
-        let reloaded = false;
-        navigator.serviceWorker.addEventListener('controllerchange', () => {
-          if (reloaded) return;
-          reloaded = true;
-          location.reload();
-        });
-      }
-    }
-
-    if (!location.hash) location.hash = '#/';
-    render();
+async function render() {
+  const [path, ...args] = location.hash.replace(/^#\/?/, '').split('/');
+  const page = Object.hasOwn(routes, path) ? path : 'timeline';
+  const tab = ({ bean: 'library', visit: 'timeline' })[page] || page;
+  cleanup();
+  view().dataset.page = page;
+  document.querySelectorAll('[data-tab]').forEach(link => {
+    link.classList.toggle('active', link.dataset.tab === tab);
+    if (link.dataset.tab === tab) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
   });
-})();
+  await routes[page](...args);
+  window.scrollTo(0, 0);
+}
+
+// 串行处理路由，防止早先发起的异步渲染覆盖新页面。
+let pending = Promise.resolve();
+function navigate() {
+  pending = pending.then(render).catch(displayError);
+}
+
+function applyFont() {
+  document.body.dataset.font = localStorage.getItem('coffee_font') || '';
+  if (document.body.dataset.font === 'hand' && !document.querySelector('#wenkai')) {
+    const link = document.createElement('link');
+    link.id = 'wenkai';
+    link.rel = 'stylesheet';
+    link.href = 'https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css';
+    document.head.append(link);
+  }
+}
+
+window.addEventListener('journalblocked', () => toast('请关闭旧版手账标签页以继续升级', 10000));
+window.addEventListener('fontchange', applyFont);
+window.addEventListener('unhandledrejection', event => toast('操作失败 · ' + event.reason?.message, 4000));
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(console.warn);
+try {
+  applyFont();
+  await Store.seed();
+  window.addEventListener('hashchange', navigate);
+  navigate();
+} catch (error) {
+  displayError(error);
+}

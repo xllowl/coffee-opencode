@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { journalServer } from '../server/app.js';
+
+test('loopback API stores independent snapshots and serves only public assets', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'journal-api-'));
+  const server = journalServer(directory).listen(0, '127.0.0.1');
+  t.after(async () => {
+    server.close();
+    await rm(directory, { recursive: true });
+  });
+  await once(server, 'listening');
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const api = base + '/api/backups';
+  const headers = { 'X-Coffee-Journal': '1', 'Content-Type': 'application/json' };
+  const post = body => fetch(api, { method: 'POST', headers, body: JSON.stringify(body) });
+  assert.match(await (await fetch(base)).text(), /journal-api/);
+  assert.equal((await fetch(base + '/server/index.js')).status, 404);
+  assert.equal((await fetch(api)).status, 403);
+  assert.equal((await fetch(api, {headers: {...headers, origin:'https://example.org'}})).status, 403);
+  assert.equal((await post({})).status, 400);
+  assert.deepEqual(await readdir(directory), []);
+  const data = { beans: [], preparations: [], entries: [], visits: [], mills: [], settings: { test: true } };
+  const first = await post(data);
+  assert.equal(first.status, 201);
+  const { id } = await first.json();
+  data.entries.push({ id:'e1', date:'2026-12-01', drinkName:'美式' });
+  assert.equal((await post(data)).status, 201);
+  const list = await fetch(api, { headers });
+  assert.equal((await list.json()).length, 2);
+  const file = await fetch(api + '/' + id, { headers });
+  assert.equal(file.headers.get('cache-control'), 'no-store');
+  const snapshot = await file.json();
+  assert.deepEqual(snapshot.entries, []);
+  assert.ok(!('settings' in snapshot));
+  assert.equal((await readdir(directory)).length, 2);
+});

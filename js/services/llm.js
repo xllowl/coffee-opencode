@@ -3,7 +3,7 @@
  * 支持 4 个服务商：智谱 / 通义千问 / OpenAI / Gemini
  * API Key 只存 localStorage（键 coffee_settings），绝不硬编码
  * ============================================================ */
-const LLM = (() => {
+export const LLM = (() => {
   const SETTINGS_KEY = 'coffee_settings';
   const FAIL_MSG = '识别失败，请保持卡片平整、光线充足后重拍';
 

@@ -4,7 +4,7 @@
  * （16 个风味大类，基于中国饮食文化的本地化风味描述）
  * 每个大类一套柔和配色：bg 底色 / fg 文字色 / bd 边框色
  * ============================================================ */
-const FlavorWheel = {
+export const FlavorWheel = {
   CATEGORIES: [
     { zh: '花香',      color: { bg: '#f7dce6', fg: '#9c4a68', bd: '#ecc3d2' }, items: ['茉莉花', '玉兰花', '玫瑰花', '桂花'] },
     { zh: '柑橘&李子', color: { bg: '#fcefcf', fg: '#9a6b1f', bd: '#f2ddab' }, items: ['香水柠檬', '青柠檬', '甜橙', '佛手柑'] },

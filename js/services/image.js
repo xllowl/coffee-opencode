@@ -3,7 +3,7 @@
  * 选照片 → createImageBitmap 解码 → canvas 缩放（最长边 1280px）
  *        → JPEG 0.8 → base64 dataURL（同时用于大模型识别与 cardPhoto 存储）
  * ============================================================ */
-const ImageUtil = (() => {
+export const ImageUtil = (() => {
   /**
    * @param {File} file 相册/相机选中的图片
    * @param {number} maxEdge 最长边像素，默认 1280
